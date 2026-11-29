@@ -1,0 +1,39 @@
+name: Firmware CI
+
+on:
+  push:
+    branches: [ main, "lab*" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-firmware:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install ARM GCC toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            make gcc-arm-none-eabi binutils-arm-none-eabi \
+            libnewlib-arm-none-eabi srecord
+
+      - name: Build STM32 firmware
+        run: make -C firmware all
+
+      - name: Print memory usage
+        run: arm-none-eabi-size firmware/build/firmware.elf
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: stm32-firmware-lr1
+          path: |
+            firmware/build/firmware.elf
+            firmware/build/firmware.bin
+            firmware/build/firmware.hex
+            firmware/build/firmware.map
