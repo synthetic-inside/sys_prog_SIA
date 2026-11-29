@@ -1,0 +1,26 @@
+# Build outputs
+firmware/build/
+*.o
+*.d
+*.su
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+*.gcov
+*.gcda
+*.gcno
+coverage/
+
+# Wokwi temporary capture (keep verified captures explicitly named in docs/captures/)
+docs/captures/wokwi.vcd
+wokwi.vcd
+
+# IDE / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
