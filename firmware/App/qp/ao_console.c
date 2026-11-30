@@ -27,6 +27,7 @@ void Console_ctor(void)
 
 void Console_post_reply(QActive * const sender, const char *text)
 {
+  Q_UNUSED_PAR(sender);
   TextEvt * const te = Q_NEW_X(TextEvt, 1U, REPLY_SIG);
   if (te != (TextEvt *)0)
   {
@@ -38,6 +39,7 @@ void Console_post_reply(QActive * const sender, const char *text)
 
 static void console_dispatch_line(ConsoleAo * const me, const char *cmd)
 {
+  Q_UNUSED_PAR(me);
   if (strcmp(cmd, "STATUS") == 0)
   {
     QACTIVE_POST(AO_Controller, &l_status_evt, &me->super);

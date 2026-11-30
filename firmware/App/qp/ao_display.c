@@ -48,9 +48,11 @@ static void display_post_page(DisplayAo * const me, uint8_t page)
   }
   else if (page == 1U)
   {
-    snprintf(req->text, sizeof(req->text), "ALM:%lu N:%lu",
-             (unsigned long)me->alarm_cnt,
-             (unsigned long)mpu6050_accel_norm_mg(&me->last_imu));
+    uint16_t alm_short  = (me->alarm_cnt > 9999U) ? 9999U : (uint16_t)me->alarm_cnt;
+    uint32_t norm_mg    = mpu6050_accel_norm_mg(&me->last_imu);
+    uint16_t norm_short = (norm_mg > 65535U) ? 65535U : (uint16_t)norm_mg;
+    snprintf(req->text, sizeof(req->text), "ALM:%u N:%u",
+             (unsigned int)alm_short, (unsigned int)norm_short);
   }
   else
   {
