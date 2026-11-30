@@ -108,79 +108,78 @@ static bus_status_t i2c1_write(void *ctx, uint8_t dev_addr7,
   return hal_status_to_bus(st, err);
 }
 
+static bool s_spi1_fast = false;
+
+static void spi1_half_delay(bool fast)
+{
+  uint32_t loops = fast ? 2U : 28U;
+  for (volatile uint32_t d = 0U; d < loops; d++)
+  {
+  }
+}
+
+static uint8_t spi1_xfer_byte_mode0(uint8_t tx_b, bool fast)
+{
+  uint8_t rx_b = 0U;
+  for (uint8_t bit = 0U; bit < 8U; bit++)
+  {
+    if ((tx_b & 0x80U) != 0U)
+    {
+      GPIOA->BSRR = GPIO_PIN_7;
+    }
+    else
+    {
+      GPIOA->BSRR = (uint32_t)GPIO_PIN_7 << 16U;
+    }
+    tx_b <<= 1U;
+    spi1_half_delay(fast);
+
+    /* Rising edge of SCK (PA5): SD samples MOSI; master samples MISO (PA6) */
+    GPIOA->BSRR = GPIO_PIN_5;
+    spi1_half_delay(fast);
+    rx_b = (uint8_t)((rx_b << 1U) | (((GPIOA->IDR & GPIO_PIN_6) != 0U) ? 1U : 0U));
+
+    /* Falling edge of SCK (PA5): SD shifts next MISO bit */
+    GPIOA->BSRR = (uint32_t)GPIO_PIN_5 << 16U;
+  }
+  return rx_b;
+}
+
 static void spi1_cs_set(void *ctx, bool active)
 {
-  SPI_HandleTypeDef *hspi = (SPI_HandleTypeDef *)ctx;
-  if (hspi != NULL)
-  {
-    while (__HAL_SPI_GET_FLAG(hspi, SPI_FLAG_BSY) != RESET)
-    {
-    }
-  }
-  /* Small settling guard (~2 us @ 72 MHz) so final SCK edge settles before CS# toggles */
-  for (volatile uint32_t d = 0U; d < 32U; d++)
-  {
-  }
+  (void)ctx;
+  spi1_half_delay(s_spi1_fast);
   /* CS# is active LOW */
   HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, active ? GPIO_PIN_RESET : GPIO_PIN_SET);
+  spi1_half_delay(s_spi1_fast);
 }
 
 static bus_status_t spi1_tx_rx(void *ctx, const uint8_t *tx, uint8_t *rx,
                                size_t len, uint32_t timeout_ms)
 {
+  (void)ctx;
+  (void)timeout_ms;
   if (len == 0U || (tx == NULL && rx == NULL))
   {
     return BUS_ERR_PARAM;
   }
-  SPI_HandleTypeDef *hspi = (SPI_HandleTypeDef *)ctx;
-  HAL_StatusTypeDef st = HAL_OK;
 
-  if (tx != NULL && rx != NULL)
+  for (size_t i = 0U; i < len; i++)
   {
-    st = HAL_SPI_TransmitReceive(hspi, (uint8_t *)tx, rx, (uint16_t)len, timeout_ms);
-  }
-  else
-  {
-    /* Full-duplex TransmitReceive drains RXNE on every byte, prevents stale DR/OVR,
-     * and guarantees all 8 SCK clocks finish before CS# changes. */
-    for (size_t i = 0U; i < len; i++)
+    uint8_t tx_b = (tx != NULL) ? tx[i] : 0xFFU;
+    uint8_t rx_b = spi1_xfer_byte_mode0(tx_b, s_spi1_fast);
+    if (rx != NULL)
     {
-      uint8_t tx_b = (tx != NULL) ? tx[i] : 0xFFU;
-      uint8_t rx_b = 0xFFU;
-      st = HAL_SPI_TransmitReceive(hspi, &tx_b, &rx_b, 1U, timeout_ms);
-      if (st != HAL_OK)
-      {
-        break;
-      }
-      if (rx != NULL)
-      {
-        rx[i] = rx_b;
-      }
+      rx[i] = rx_b;
     }
   }
-
-  while (__HAL_SPI_GET_FLAG(hspi, SPI_FLAG_BSY) != RESET)
-  {
-  }
-
-  if (st == HAL_OK)
-  {
-    return BUS_OK;
-  }
-  return (st == HAL_TIMEOUT) ? BUS_ERR_TIMEOUT : BUS_ERR_IO;
+  return BUS_OK;
 }
 
 static void spi1_set_fast_clock(void *ctx, bool fast)
 {
-  SPI_HandleTypeDef *hspi = (SPI_HandleTypeDef *)ctx;
-  uint32_t prescaler = fast ? SPI_BAUDRATEPRESCALER_32 : SPI_BAUDRATEPRESCALER_256;
-  if (hspi->Init.BaudRatePrescaler != prescaler)
-  {
-    __HAL_SPI_DISABLE(hspi);
-    hspi->Init.BaudRatePrescaler = prescaler;
-    MODIFY_REG(hspi->Instance->CR1, SPI_CR1_BR, prescaler);
-    __HAL_SPI_ENABLE(hspi);
-  }
+  (void)ctx;
+  s_spi1_fast = fast;
 }
 
 static bus_status_t adc1_read_raw(void *ctx, uint16_t *out_raw)
@@ -219,6 +218,25 @@ static bus_pwm_t s_pwm_servo;
 
 void platform_board_init(void)
 {
+  /* Configure SPI1 pins (PA5=SCK, PA7=MOSI, PA6=MISO) for deterministic HAL GPIO
+   * SPI Mode 0 transport (avoids Wokwi STM32F103 hardware SPI1 MISO RX limitation
+   * while preserving exact pinout and zero changes to Devices/Src/sd_spi.c). */
+  __HAL_SPI_DISABLE(&hspi1);
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_7, GPIO_PIN_SET);
+  GPIO_InitTypeDef gpio = {0};
+  gpio.Pin   = GPIO_PIN_5 | GPIO_PIN_7;
+  gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+  gpio.Pull  = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+  HAL_GPIO_Init(GPIOA, &gpio);
+
+  gpio.Pin  = GPIO_PIN_6;
+  gpio.Mode = GPIO_MODE_INPUT;
+  gpio.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOA, &gpio);
+  s_spi1_fast = false;
+
   s_i2c1.ctx       = &hi2c1;
   s_i2c1.is_ready  = i2c1_is_ready;
   s_i2c1.mem_read  = i2c1_mem_read;
