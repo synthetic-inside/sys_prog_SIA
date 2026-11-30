@@ -296,12 +296,12 @@ void BSP_print_tasks(void)
 
 void BSP_print_stack(void)
 {
-  TaskStatus_t st[10];
-  UBaseType_t n = uxTaskGetSystemState(st, 10U, NULL);
+  static TaskStatus_t s_st[10];
+  UBaseType_t n = uxTaskGetSystemState(s_st, 10U, NULL);
   for (UBaseType_t i = 0U; i < n; i++)
   {
     printf("STACK task=%s free_min_words=%u\r\n",
-           st[i].pcTaskName, (unsigned int)st[i].usStackHighWaterMark);
+           s_st[i].pcTaskName, (unsigned int)s_st[i].usStackHighWaterMark);
   }
   printf("STACK task=MSP used=%lu reserved=%lu\r\n",
          (unsigned long)stack_used_bytes(), (unsigned long)stack_reserved_bytes());

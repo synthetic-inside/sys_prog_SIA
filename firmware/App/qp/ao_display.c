@@ -71,6 +71,7 @@ static QState Display_initial(DisplayAo * const me, void const * const par)
 
 static QState Display_idle(DisplayAo * const me, QEvt const * const e)
 {
+  Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
     case SAMPLE_READY_SIG:

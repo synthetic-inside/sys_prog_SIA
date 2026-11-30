@@ -44,6 +44,7 @@ static QState Logger_initial(LoggerAo * const me, void const * const par)
 
 static QState Logger_idle(LoggerAo * const me, QEvt const * const e)
 {
+  Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
     case Q_ENTRY_SIG:

@@ -58,6 +58,7 @@ static QState Controller_initial(ControllerAo * const me, void const * const par
 /* Superstate: handles common commands across unlocked, armed, and alarm substates */
 static QState Controller_active(ControllerAo * const me, QEvt const * const e)
 {
+  Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
     case CMD_MODE_SIG:

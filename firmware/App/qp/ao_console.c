@@ -131,6 +131,7 @@ static QState Console_initial(ConsoleAo * const me, void const * const par)
 
 static QState Console_active(ConsoleAo * const me, QEvt const * const e)
 {
+  Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
     case LINE_SIG:

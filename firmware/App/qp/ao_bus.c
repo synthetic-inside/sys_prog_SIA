@@ -35,6 +35,7 @@ static QState Bus_initial(BusAo * const me, void const * const par)
 
 static QState Bus_serving(BusAo * const me, QEvt const * const e)
 {
+  Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
     case BUS_REQ_SIG:
