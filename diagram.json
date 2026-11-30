@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "author": "synthetic-inside",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-stm32-bluepill",
+      "id": "stm32",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "mpu1",
+      "top": -150,
+      "left": -180,
+      "attrs": {
+        "accelX": "0",
+        "accelY": "0",
+        "accelZ": "1",
+        "gyroX": "0",
+        "gyroY": "0",
+        "gyroZ": "0",
+        "temperature": "24.5"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled1",
+      "top": -160,
+      "left": 140,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-microsd-card",
+      "id": "sd1",
+      "top": 180,
+      "left": -190,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot1",
+      "top": 180,
+      "left": 40,
+      "attrs": {
+        "value": "512"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo1",
+      "top": 180,
+      "left": 180,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": 20,
+      "left": 240,
+      "attrs": {
+        "color": "red",
+        "label": "EVENT"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_arm",
+      "top": -60,
+      "left": 260,
+      "attrs": {
+        "color": "green",
+        "label": "ARM"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_arm",
+      "top": -10,
+      "left": 260,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_alarm",
+      "top": -60,
+      "left": 330,
+      "attrs": {
+        "color": "red",
+        "label": "ALARM"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_alarm",
+      "top": -10,
+      "left": 330,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-logic-analyzer",
+      "id": "la1",
+      "top": 20,
+      "left": -280,
+      "attrs": {
+        "bufferSize": "2000000",
+        "channelNames": "I2C_SCL,I2C_SDA,SPI_SCK,SPI_MOSI,SPI_MISO,SPI_CS,SERVO_PWM,UART_TX",
+        "triggerMode": "off"
+      }
+    }
+  ],
+  "connections": [
+    [ "stm32:A9", "$serialMonitor:RX", "green", [ "v0" ] ],
+    [ "stm32:A10", "$serialMonitor:TX", "yellow", [ "v0" ] ],
+
+    [ "mpu1:VCC", "stm32:3V3.1", "red", [ "v0" ] ],
+    [ "mpu1:GND", "stm32:GND.1", "black", [ "v0" ] ],
+    [ "mpu1:AD0", "stm32:GND.1", "black", [ "v0" ] ],
+    [ "mpu1:SCL", "stm32:B6", "blue", [ "v0" ] ],
+    [ "mpu1:SDA", "stm32:B7", "cyan", [ "v0" ] ],
+
+    [ "oled1:VCC", "stm32:3V3.1", "red", [ "v0" ] ],
+    [ "oled1:GND", "stm32:GND.1", "black", [ "v0" ] ],
+    [ "oled1:SCL", "stm32:B6", "blue", [ "v0" ] ],
+    [ "oled1:SDA", "stm32:B7", "cyan", [ "v0" ] ],
+
+    [ "sd1:VCC", "stm32:3V3.2", "red", [ "v0" ] ],
+    [ "sd1:GND", "stm32:GND.2", "black", [ "v0" ] ],
+    [ "sd1:CS", "stm32:A4", "orange", [ "v0" ] ],
+    [ "sd1:SCK", "stm32:A5", "purple", [ "v0" ] ],
+    [ "sd1:DO", "stm32:A6", "brown", [ "v0" ] ],
+    [ "sd1:DI", "stm32:A7", "gold", [ "v0" ] ],
+
+    [ "pot1:VCC", "stm32:3V3.2", "red", [ "v0" ] ],
+    [ "pot1:GND", "stm32:GND.2", "black", [ "v0" ] ],
+    [ "pot1:SIG", "stm32:A0", "magenta", [ "v0" ] ],
+
+    [ "servo1:V+", "stm32:5V.1", "red", [ "v0" ] ],
+    [ "servo1:GND", "stm32:GND.2", "black", [ "v0" ] ],
+    [ "servo1:PWM", "stm32:A1", "orange", [ "v0" ] ],
+
+    [ "btn1:1.l", "stm32:B12", "white", [ "v0" ] ],
+    [ "btn1:2.l", "stm32:GND.3", "black", [ "v0" ] ],
+
+    [ "stm32:B1", "r_arm:1", "green", [ "v0" ] ],
+    [ "r_arm:2", "led_arm:A", "green", [ "v0" ] ],
+    [ "led_arm:C", "stm32:GND.3", "black", [ "v0" ] ],
+
+    [ "stm32:B10", "r_alarm:1", "red", [ "v0" ] ],
+    [ "r_alarm:2", "led_alarm:A", "red", [ "v0" ] ],
+    [ "led_alarm:C", "stm32:GND.3", "black", [ "v0" ] ],
+
+    [ "la1:GND", "stm32:GND.3", "black", [ "v0" ] ],
+    [ "la1:D0", "stm32:B6", "blue", [ "v0" ] ],
+    [ "la1:D1", "stm32:B7", "cyan", [ "v0" ] ],
+    [ "la1:D2", "stm32:A5", "purple", [ "v0" ] ],
+    [ "la1:D3", "stm32:A7", "gold", [ "v0" ] ],
+    [ "la1:D4", "stm32:A6", "brown", [ "v0" ] ],
+    [ "la1:D5", "stm32:A4", "orange", [ "v0" ] ],
+    [ "la1:D6", "stm32:A1", "limegreen", [ "v0" ] ],
+    [ "la1:D7", "stm32:A9", "green", [ "v0" ] ]
+  ],
+  "serialMonitor": {
+    "display": "always",
+    "newline": "lf"
+  }
+}
