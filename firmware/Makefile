@@ -22,12 +22,16 @@ HAL_DIR    := Drivers/STM32F1xx_HAL_Driver
 CMSIS_DEV  := Drivers/CMSIS/Device/ST/STM32F1xx
 CMSIS_CORE := Drivers/CMSIS/Core
 RTOS_DIR   := Middlewares/FreeRTOS
+QPC_DIR    := Middlewares/qpc
 
 C_INCLUDES := \
 	-ICore/Inc \
 	-IPlatform/Inc \
 	-IDevices/Inc \
 	-IApp/Inc \
+	-IApp/qp \
+	-I$(QPC_DIR)/include \
+	-I$(QPC_DIR)/ports/freertos \
 	-I$(RTOS_DIR)/include \
 	-I$(RTOS_DIR)/portable/GCC/ARM_CM3 \
 	-I$(HAL_DIR)/Inc \
@@ -52,16 +56,29 @@ USER_SOURCES := \
 	App/Src/crc32.c \
 	App/Src/incident_logic.c \
 	App/Src/journal.c \
-	App/Src/self_test.c
+	App/Src/self_test.c \
+	App/qp/ao_bus.c \
+	App/qp/ao_sensor.c \
+	App/qp/ao_controller.c \
+	App/qp/ao_console.c \
+	App/qp/ao_logger.c \
+	App/qp/ao_display.c \
+	App/qp/bsp.c
+
+# Note: qf_actq.c is intentionally excluded because FreeRTOS queues implement AO queues (LR5 §7.5)
+QP_QF_SRCS := \
+	qep_hsm.c qep_msm.c qf_act.c qf_defer.c qf_dyn.c \
+	qf_mem.c qf_ps.c qf_qact.c qf_qeq.c qf_qmact.c qf_time.c
 
 VENDOR_SOURCES := \
 	$(CMSIS_DEV)/Source/Templates/system_stm32f1xx.c \
 	$(RTOS_DIR)/tasks.c \
 	$(RTOS_DIR)/queue.c \
 	$(RTOS_DIR)/list.c \
-	$(RTOS_DIR)/stream_buffer.c \
 	$(RTOS_DIR)/portable/GCC/ARM_CM3/port.c \
 	$(RTOS_DIR)/portable/MemMang/heap_4.c \
+	$(addprefix $(QPC_DIR)/src/qf/,$(QP_QF_SRCS)) \
+	$(QPC_DIR)/ports/freertos/qf_port.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal_adc.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal_adc_ex.c \
