@@ -281,7 +281,14 @@ bus_status_t sd_spi_write_block(const sd_spi_t *dev, uint32_t lba, const uint8_t
   if (st == BUS_OK)
   {
     uint8_t data_resp = 0xFFU;
-    st = sd_xfer_byte(dev, 0xFFU, &data_resp);
+    for (uint8_t tries = 0U; tries < 8U; tries++)
+    {
+      st = sd_xfer_byte(dev, 0xFFU, &data_resp);
+      if (st != BUS_OK || data_resp != 0xFFU)
+      {
+        break;
+      }
+    }
     if (st == BUS_OK && (data_resp & 0x1FU) != 0x05U)
     {
       st = BUS_ERR_IO;
