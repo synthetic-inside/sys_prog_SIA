@@ -1,8 +1,9 @@
 name: Firmware & Host Tests CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ main, "lab*" ]
+    branches: [ main, "lab**" ]
   pull_request:
     branches: [ main ]
 
@@ -15,19 +16,24 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Verify layered architecture dependency rules
+      - name: Verify layered architecture and QP/C principles
         run: python3 tools/check_deps.py
 
       - name: Run host unit tests and gcov coverage
         run: make -C tests coverage
 
-  build-firmware:
+  build-all-labs:
     runs-on: ubuntu-22.04
     needs: check-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [ lab1, lab2, lab3, lab4, lab5 ]
     steps:
-      - name: Checkout repository with submodules
+      - name: Checkout ${{ matrix.ref }} with submodules
         uses: actions/checkout@v4
         with:
+          ref: ${{ matrix.ref }}
           submodules: recursive
 
       - name: Install ARM GCC toolchain
@@ -37,18 +43,22 @@ jobs:
             make gcc-arm-none-eabi binutils-arm-none-eabi \
             libnewlib-arm-none-eabi srecord
 
-      - name: Build STM32 firmware (-Wall -Wextra -Werror)
+      - name: Build STM32 firmware (${{ matrix.ref }})
         run: make -C firmware all
 
-      - name: Print memory usage and largest symbols
+      - name: Print memory usage and stack usage (${{ matrix.ref }})
         run: |
           arm-none-eabi-size firmware/build/firmware.elf
           arm-none-eabi-nm --size-sort -S --radix=d firmware/build/firmware.elf | tail -15
+          if ls firmware/build/user/*.su >/dev/null 2>&1; then
+            echo "--- Top stack frames (.su) ---"
+            cat firmware/build/user/*.su | sort -t$'\t' -k2 -n | tail -15
+          fi
 
-      - name: Upload firmware artifacts
+      - name: Upload firmware artifact (${{ matrix.ref }})
         uses: actions/upload-artifact@v4
         with:
-          name: stm32-firmware
+          name: firmware-${{ matrix.ref }}
           path: |
             firmware/build/firmware.elf
             firmware/build/firmware.bin
