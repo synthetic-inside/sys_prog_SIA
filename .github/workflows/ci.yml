@@ -1,4 +1,4 @@
-name: Firmware CI
+name: Firmware & Host Tests CI
 
 on:
   push:
@@ -7,8 +7,23 @@ on:
     branches: [ main ]
 
 jobs:
+  check-and-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify layered architecture dependency rules
+        run: python3 tools/check_deps.py
+
+      - name: Run host unit tests and gcov coverage
+        run: make -C tests coverage
+
   build-firmware:
     runs-on: ubuntu-22.04
+    needs: check-and-test
     steps:
       - name: Checkout repository with submodules
         uses: actions/checkout@v4
@@ -22,16 +37,18 @@ jobs:
             make gcc-arm-none-eabi binutils-arm-none-eabi \
             libnewlib-arm-none-eabi srecord
 
-      - name: Build STM32 firmware
+      - name: Build STM32 firmware (-Wall -Wextra -Werror)
         run: make -C firmware all
 
-      - name: Print memory usage
-        run: arm-none-eabi-size firmware/build/firmware.elf
+      - name: Print memory usage and largest symbols
+        run: |
+          arm-none-eabi-size firmware/build/firmware.elf
+          arm-none-eabi-nm --size-sort -S --radix=d firmware/build/firmware.elf | tail -15
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: stm32-firmware-lr1
+          name: stm32-firmware
           path: |
             firmware/build/firmware.elf
             firmware/build/firmware.bin
