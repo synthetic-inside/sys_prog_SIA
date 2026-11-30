@@ -34,7 +34,7 @@
 | Час довгої операції `oled` (avg / max) | — | `[TBD]` | `[TBD]` | ≥ 2 Гц (FR-08) | DWT (`st_oled`) | `[TBD]` |
 | Час запису `sd_write` (avg / max) | — | `[TBD]` | `[TBD]` | FR-07 | DWT (`st_sd_write`) | `[TBD]` |
 | Завантаження CPU (`LOAD pct`) | `[TBD]` | `[TBD]` | `[TBD]` | — | DWT busy/window | `[TBD]` |
-| Flash / RAM статично (`data+bss`) | `[TBD]` | `[TBD]` | `[TBD]` | ≤ 64 КБ / ≤ 20 КБ | `--print-memory-usage` | `[TBD]` |
+| Flash / RAM статично (`data+bss`) | **32 008 Б (48.84%) / 5 256 Б (25.66%)** | **32 008 Б / 5 256 Б** | **32 008 Б / 5 256 Б** | ≤ 64 КБ / ≤ 20 КБ | `--print-memory-usage` (`text=31692, data=316, bss=4944`) | **Виконана** |
 | Глибина стека (`used / reserved`) | `[TBD]` | `[TBD]` | `[TBD]` | запас > 25% | `stack_paint()` | `[TBD]` |
 | Час старту (`boot_us`) | `[TBD]` | — | — | — | DWT у `main()` | `[TBD]` |
 

@@ -42,7 +42,7 @@ test: $(TARGET)
 	./$(TARGET)
 
 coverage: test
-	gcov -b -o $(BUILD_DIR) $(DUT_SRCS) | grep -E "File|Lines executed|Branches executed" || true
+	gcov -b $(addprefix $(BUILD_DIR)/run_tests-,$(notdir $(DUT_SRCS:.c=.gcno))) | grep -E "File|Lines executed|Branches executed" || true
 
 clean:
 	rm -rf $(BUILD_DIR) *.gcov

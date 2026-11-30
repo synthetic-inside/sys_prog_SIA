@@ -67,8 +67,8 @@ cat firmware/build/user/*.su | sort -t$'\t' -k2 -n | tail -15
 
 | Параметр пам’яті | Значення (ЛР3, `tag lab3`) | Джерело |
 |---|---:|---|
-| Flash використано / всього | `[TBD з CI --print-memory-usage]` / 64 КБ | `arm-none-eabi-ld` |
-| RAM статично (`data + bss`) / всього | `[TBD]` / 20 КБ | `arm-none-eabi-size` |
+| Flash використано / всього | **32 008 Б (48.84%)** / 64 КБ (`text=31692, data=316`) | `arm-none-eabi-ld --print-memory-usage` |
+| RAM статично (`data + bss`) / всього | **5 256 Б (25.66%)** / 20 КБ (`data=316, bss=4944`) | `arm-none-eabi-size` |
 | Найбільший символ у RAM | `s_blk_buf[512]` (512 Б у `journal.c`) | `arm-none-eabi-nm` |
 | Статична оцінка стека (найглибший кадр + ланцюжок) | `[TBD з *.su]` | `-fstack-usage` |
 | Виміряна глибина стека (`stack_paint()` у S3) | `[TBD]` / 2048 Б | CLI команда `MEM` |

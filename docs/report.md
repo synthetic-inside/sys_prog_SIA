@@ -34,11 +34,20 @@
 
 ### Скріншоти ключових етапів налаштування
 
-> **[TODO після локального запуску]:** Зробіть 4 скріншоти і збережіть їх у `docs/screenshots/` із наведеними іменами, після чого згенеруйте PDF:
+> **[TODO після локального запуску]:** Залишилось додати 3 скріншоти у `docs/screenshots/` (`wokwi-uart-output.jpg` вже знято та збережено):
 > 1. `docs/screenshots/cubemx-pinout.png` — відкрийте `firmware/firmware.ioc` у STM32CubeMX (вкладка *Pinout & Configuration*).
 > 2. `docs/screenshots/cubemx-clock.png` — вкладка *Clock Configuration* у STM32CubeMX (видно HSE 8 МГц → PLL ×9 → SYSCLK 72 МГц, APB1 36 МГц, APB2 72 МГц, ADC 12 МГц).
-> 3. `docs/screenshots/wokwi-uart-output.png` — запустіть симулятор у VS Code (`F1 → Wokwi: Start Simulator`), зафіксуйте схему і вивід у Serial Monitor (`hello from STM32`, `HAL init: ... OK`, знайдені I²C-адреси `0x3C` і `0x68`, `tick 1000`, `tick 2000`, `tick 3000`).
-> 4. `docs/screenshots/logic-analyzer-i2c-spi.png` — зупиніть симуляцію, відкрийте `docs/captures/wokwi.vcd` у PulseView і зробіть скріншот тактових імпульсів `I2C_SCL/SDA` під час `HAL_I2C_IsDeviceReady()` та `SPI_SCK/MOSI`.
+> 3. `docs/screenshots/logic-analyzer-i2c-spi.png` — відкрийте `docs/captures/wokwi.vcd` у PulseView і зробіть скріншот тактових імпульсів `I2C_SCL/SDA` та `SPI_SCK/MOSI`.
+
+### Результати збірки прошивки ЛР1 (`tag lab1`, GitHub Actions CI)
+
+```text
+Memory region         Used Size  Region Size  %age Used
+           FLASH:       17008 B        64 KB     25.95%
+             RAM:        3096 B        20 KB     15.12%
+   text    data     bss     dec     hex filename
+  16888     120    2984   19992    4e18 build/firmware.elf
+```
 
 ![STM32CubeMX Pinout](screenshots/cubemx-pinout.png)
 *Рис. 1. Розподіл пінів STM32F103C8T6 у STM32CubeMX (`firmware/firmware.ioc`).*
@@ -46,8 +55,8 @@
 ![STM32CubeMX Clock Configuration](screenshots/cubemx-clock.png)
 *Рис. 2. Дерево тактування SYSCLK = 72 МГц (HSE 8 МГц × PLL 9).*
 
-![Wokwi UART Logger](screenshots/wokwi-uart-output.png)
-*Рис. 3. Запуск прошивки у Wokwi Simulator: вивід `hello from STM32`, I²C-сканування та щосекундний `tick`.*
+![Wokwi UART Logger](screenshots/wokwi-uart-output.jpg)
+*Рис. 3. Запуск прошивки у Wokwi Simulator: вивід `hello from STM32`, `SYSCLK: 72000000 Hz`, `HAL init: ... OK`, I²C-сканування (`0x3C`, `0x68`), `SPI1 probe: OK` та щосекундний `tick`.*
 
 ![PulseView Logic Analyzer Capture](screenshots/logic-analyzer-i2c-spi.png)
 *Рис. 4. Верифікація активності шин I²C1 та SPI1 за записом `wokwi-logic-analyzer` у PulseView.*

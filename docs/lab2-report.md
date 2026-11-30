@@ -74,9 +74,12 @@
 | `test_crc32_standard_vector` | Стандартний вектор IEEE 802.3 `"123456789" → 0xCBF43926` | Pure unit test |
 | `test_incident_logic_cargo_site_and_crc_tamper` | Пароль `SEAL`, детекція `SHOCK` і `LIGHT_BREACH`, виявлення пошкодження 1 біта через CRC-32 | Pure unit test |
 | `test_selftest_all_pass_and_nack_anomaly` | Повний `self_test_run()` усіх 5 пристроїв + навмисний `NACK` на `0x55` | Integrated fakes |
+| `test_journal_append_read_and_integrity_scan` | Запис/читання 512 Б секторів журналу та виявлення пошкодження CRC-32 | Stateful SD fake |
 
+- **Результат прогону Unity у GitHub Actions CI (`make -C tests coverage`):** **`10 Tests 0 Failures 0 Ignored — OK`** (компіляція з `-std=c11 -Wall -Wextra -Werror`).
+- **Споживання пам’яті прошивки ЛР2 (`tag lab2`, `--print-memory-usage`):** Flash = **26 860 Б / 64 КБ (40.99%)**, RAM = **4 736 Б / 20 КБ (23.12%)** (`text=26740`, `data=120`, `bss=4624`).
 - **Цільовий поріг покриття (`gcov`):** ≥ 80% рядків для `Devices/` і `App/` (обґрунтування: апаратний код у `Core/` і `Platform/Src/` свідомо винесений за межі хостових тестів і перевіряється на Wokwi/PulseView).
-- **Фактичне покриття (`make coverage` / GitHub Actions):** `[TBD — вставити вивід gcov з CI]`.
+- **Фактичне покриття (`gcov -b`):** `[TBD — оновити після наступного push із виправленим шляхом .gcno у tests/Makefile]`.
 
 ---
 
@@ -106,6 +109,16 @@
 - **Симптом:** Аналоговий канал `ADC1_IN0` (`PA0`) не генерує цифрових пакетів, які можна декодувати логічним аналізатором.
 - **Причина (root cause):** Логічний аналізатор фіксує лише дискретні рівні `0`/`1`.
 - **Виправлення:** Обгорнуто `HAL_ADC_Start..Stop` у `adc1_read_raw()` перемиканням службового піна `PROBE0` (`PB14`), що дозволяє вимірювати точний час і період вибірок АЦП у PulseView. Коміт: [`eec4729`](https://github.com/synthetic-inside/sys_prog_SIA/commit/eec4729).
+
+### Проблема 6 (виявлена за записом VCD логічного аналізатора): Зависання `I2C1` на Repeated-START у `HAL_I2C_Mem_Read()`
+- **Симптом:** У першому прогоні ЛР2 в Wokwi `SELFTEST` повернув `dev=mpu6050 status=FAIL id=0x00` і каскадний `dev=ssd1306 status=FAIL`.
+- **Причина (root cause):** Декодування запису `wokwi.vcd` показало, що на `8089.77 мкс` МК успішно передав `START + 0xD0 (ACK) + 0x75 (ACK)`, після чого лінія `I2C_SCL` залишилася в `0` назавжди — `HAL_I2C_Mem_Read()` намагається згенерувати Repeated-START без `STOP`, що блокує периферію `I2C1` STM32F1 у симуляторі в стані `BUSY` і зриває всі подальші звернення до `SSD1306`.
+- **Виправлення:** У `firmware/Platform/Src/platform_board.c` реалізовано `i2c1_mem_read()` як дві окремі транзакції `HAL_I2C_Master_Transmit()` (запис адреси регістра + `STOP`) і `HAL_I2C_Master_Receive()` (`START` + читання + `STOP`) та додано автоматичне відновлення шини `i2c1_recover_if_stuck()` (`DeInit/Init`) при `HAL_TIMEOUT/HAL_BUSY`.
+
+### Проблема 7 (виявлена за записом VCD логічного аналізатора): Передчасне опускання `SPI_CS#` та залишковий байт `RXNE` після `HAL_SPI_Transmit()`
+- **Симптом:** У першому прогоні ЛР2 `SELFTEST` повернув `dev=sd_spi status=FAIL ocr=0x00000000`, попри коректну частоту `SPI_SCK = 281.7 кГц`.
+- **Причина (root cause):** Аналіз переходів у `wokwi.vcd` виявив, що `SPI_CS` переходив у `0` на `85043.025 мкс` (`SCK=1`, ще до завершення 80-го такту ініціалізації на `85047.600 мкс`), що зсувало кадр `CMD0` (`0x40`) на 1 біт; крім того, однобічний `HAL_SPI_Transmit()` не вичитував `SPI1->DR` (`RXNE`), тому перше опитування R1 миттєво повертало застарілий `0x00` замість `0x01`.
+- **Виправлення:** У `firmware/Platform/Src/platform_board.c` функцію `spi1_tx_rx()` переведено на повний дуплекс `HAL_SPI_TransmitReceive()` із обов’язковим очікуванням скидання `SPI_FLAG_BSY` і короткою затримкою стабілізації перед перемиканням `CS#` у `spi1_cs_set()`, а в `sd_spi_write_block()` додано опитування токена відповіді (до 8 байт).
 
 ---
 
