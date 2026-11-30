@@ -19,11 +19,25 @@ static bus_status_t hal_status_to_bus(HAL_StatusTypeDef st, uint32_t i2c_err)
   return BUS_ERR_IO;
 }
 
+static void i2c1_recover_if_stuck(I2C_HandleTypeDef *hi2c, HAL_StatusTypeDef st)
+{
+  if (st == HAL_TIMEOUT || st == HAL_BUSY)
+  {
+    (void)HAL_I2C_DeInit(hi2c);
+    (void)HAL_I2C_Init(hi2c);
+  }
+}
+
 static bus_status_t i2c1_is_ready(void *ctx, uint8_t dev_addr7, uint32_t timeout_ms)
 {
   I2C_HandleTypeDef *hi2c = (I2C_HandleTypeDef *)ctx;
   HAL_StatusTypeDef st = HAL_I2C_IsDeviceReady(hi2c, (uint16_t)(dev_addr7 << 1), 2U, timeout_ms);
-  return hal_status_to_bus(st, HAL_I2C_GetError(hi2c));
+  uint32_t err = HAL_I2C_GetError(hi2c);
+  if (st != HAL_OK)
+  {
+    i2c1_recover_if_stuck(hi2c, st);
+  }
+  return hal_status_to_bus(st, err);
 }
 
 static bus_status_t i2c1_mem_read(void *ctx, uint8_t dev_addr7, uint8_t reg,
@@ -34,24 +48,46 @@ static bus_status_t i2c1_mem_read(void *ctx, uint8_t dev_addr7, uint8_t reg,
     return BUS_ERR_PARAM;
   }
   I2C_HandleTypeDef *hi2c = (I2C_HandleTypeDef *)ctx;
-  HAL_StatusTypeDef st = HAL_I2C_Mem_Read(hi2c, (uint16_t)(dev_addr7 << 1),
-                                          reg, I2C_MEMADD_SIZE_8BIT,
-                                          buf, (uint16_t)len, timeout_ms);
-  return hal_status_to_bus(st, HAL_I2C_GetError(hi2c));
+  uint16_t addr8 = (uint16_t)(dev_addr7 << 1);
+  /* Separate Master_Transmit (reg + STOP) + Master_Receive (START + data + STOP)
+   * avoids STM32F1/Wokwi Repeated-START lockup observed on logic analyzer. */
+  HAL_StatusTypeDef st = HAL_I2C_Master_Transmit(hi2c, addr8, &reg, 1U, timeout_ms);
+  if (st != HAL_OK)
+  {
+    uint32_t err = HAL_I2C_GetError(hi2c);
+    i2c1_recover_if_stuck(hi2c, st);
+    return hal_status_to_bus(st, err);
+  }
+  st = HAL_I2C_Master_Receive(hi2c, addr8, buf, (uint16_t)len, timeout_ms);
+  if (st != HAL_OK)
+  {
+    uint32_t err = HAL_I2C_GetError(hi2c);
+    i2c1_recover_if_stuck(hi2c, st);
+    return hal_status_to_bus(st, err);
+  }
+  return BUS_OK;
 }
 
 static bus_status_t i2c1_mem_write(void *ctx, uint8_t dev_addr7, uint8_t reg,
                                    const uint8_t *buf, size_t len, uint32_t timeout_ms)
 {
-  if (buf == NULL || len == 0U)
+  if (buf == NULL || len == 0U || len > 31U)
   {
     return BUS_ERR_PARAM;
   }
   I2C_HandleTypeDef *hi2c = (I2C_HandleTypeDef *)ctx;
-  HAL_StatusTypeDef st = HAL_I2C_Mem_Write(hi2c, (uint16_t)(dev_addr7 << 1),
-                                           reg, I2C_MEMADD_SIZE_8BIT,
-                                           (uint8_t *)buf, (uint16_t)len, timeout_ms);
-  return hal_status_to_bus(st, HAL_I2C_GetError(hi2c));
+  uint8_t tmp[32];
+  tmp[0] = reg;
+  memcpy(&tmp[1], buf, len);
+  HAL_StatusTypeDef st = HAL_I2C_Master_Transmit(hi2c, (uint16_t)(dev_addr7 << 1),
+                                                 tmp, (uint16_t)(len + 1U), timeout_ms);
+  if (st != HAL_OK)
+  {
+    uint32_t err = HAL_I2C_GetError(hi2c);
+    i2c1_recover_if_stuck(hi2c, st);
+    return hal_status_to_bus(st, err);
+  }
+  return BUS_OK;
 }
 
 static bus_status_t i2c1_write(void *ctx, uint8_t dev_addr7,
@@ -64,12 +100,27 @@ static bus_status_t i2c1_write(void *ctx, uint8_t dev_addr7,
   I2C_HandleTypeDef *hi2c = (I2C_HandleTypeDef *)ctx;
   HAL_StatusTypeDef st = HAL_I2C_Master_Transmit(hi2c, (uint16_t)(dev_addr7 << 1),
                                                  (uint8_t *)buf, (uint16_t)len, timeout_ms);
-  return hal_status_to_bus(st, HAL_I2C_GetError(hi2c));
+  uint32_t err = HAL_I2C_GetError(hi2c);
+  if (st != HAL_OK)
+  {
+    i2c1_recover_if_stuck(hi2c, st);
+  }
+  return hal_status_to_bus(st, err);
 }
 
 static void spi1_cs_set(void *ctx, bool active)
 {
-  (void)ctx;
+  SPI_HandleTypeDef *hspi = (SPI_HandleTypeDef *)ctx;
+  if (hspi != NULL)
+  {
+    while (__HAL_SPI_GET_FLAG(hspi, SPI_FLAG_BSY) != RESET)
+    {
+    }
+  }
+  /* Small settling guard (~2 us @ 72 MHz) so final SCK edge settles before CS# toggles */
+  for (volatile uint32_t d = 0U; d < 32U; d++)
+  {
+  }
   /* CS# is active LOW */
   HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, active ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
@@ -77,38 +128,39 @@ static void spi1_cs_set(void *ctx, bool active)
 static bus_status_t spi1_tx_rx(void *ctx, const uint8_t *tx, uint8_t *rx,
                                size_t len, uint32_t timeout_ms)
 {
-  if (len == 0U)
+  if (len == 0U || (tx == NULL && rx == NULL))
   {
     return BUS_ERR_PARAM;
   }
   SPI_HandleTypeDef *hspi = (SPI_HandleTypeDef *)ctx;
-  HAL_StatusTypeDef st;
+  HAL_StatusTypeDef st = HAL_OK;
 
   if (tx != NULL && rx != NULL)
   {
     st = HAL_SPI_TransmitReceive(hspi, (uint8_t *)tx, rx, (uint16_t)len, timeout_ms);
   }
-  else if (tx != NULL)
-  {
-    st = HAL_SPI_Transmit(hspi, (uint8_t *)tx, (uint16_t)len, timeout_ms);
-  }
-  else if (rx != NULL)
-  {
-    /* Transmit 0xFF dummy bytes while receiving (required by SD SPI spec) */
-    uint8_t ff = 0xFFU;
-    for (size_t i = 0U; i < len; i++)
-    {
-      st = HAL_SPI_TransmitReceive(hspi, &ff, &rx[i], 1U, timeout_ms);
-      if (st != HAL_OK)
-      {
-        return (st == HAL_TIMEOUT) ? BUS_ERR_TIMEOUT : BUS_ERR_IO;
-      }
-    }
-    return BUS_OK;
-  }
   else
   {
-    return BUS_ERR_PARAM;
+    /* Full-duplex TransmitReceive drains RXNE on every byte, prevents stale DR/OVR,
+     * and guarantees all 8 SCK clocks finish before CS# changes. */
+    for (size_t i = 0U; i < len; i++)
+    {
+      uint8_t tx_b = (tx != NULL) ? tx[i] : 0xFFU;
+      uint8_t rx_b = 0xFFU;
+      st = HAL_SPI_TransmitReceive(hspi, &tx_b, &rx_b, 1U, timeout_ms);
+      if (st != HAL_OK)
+      {
+        break;
+      }
+      if (rx != NULL)
+      {
+        rx[i] = rx_b;
+      }
+    }
+  }
+
+  while (__HAL_SPI_GET_FLAG(hspi, SPI_FLAG_BSY) != RESET)
+  {
   }
 
   if (st == HAL_OK)
