@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "app_ao.h"
 
 Q_DEFINE_THIS_MODULE("ao_bus")
@@ -80,9 +81,10 @@ static QState Bus_serving(BusAo * const me, QEvt const * const e)
     {
       uint32_t t0 = BSP_now_cyc();
       bus_status_t st = BSP_hw_i2c_fault_probe();
-      (void)st;
-      (void)t0;
-      Console_post_reply(&me->super, "FAULT iface=I2C handled_by=AO_Bus\r\n");
+      char msg[64];
+      snprintf(msg, sizeof(msg), "FAULT iface=I2C st=%d block_us=%lu owner=AO_Bus\r\n",
+               (int)st, (unsigned long)BSP_cyc_to_us(BSP_now_cyc() - t0));
+      Console_post_reply(&me->super, msg);
       return Q_HANDLED();
     }
     default:
