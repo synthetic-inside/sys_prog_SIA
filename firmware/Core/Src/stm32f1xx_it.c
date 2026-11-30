@@ -8,14 +8,9 @@ void HardFault_Handler(void){ while (1) {} }
 void MemManage_Handler(void){ while (1) {} }
 void BusFault_Handler(void) { while (1) {} }
 void UsageFault_Handler(void){ while (1) {} }
-void SVC_Handler(void)      {}
 void DebugMon_Handler(void) {}
-void PendSV_Handler(void)   {}
 
-void SysTick_Handler(void)
-{
-  HAL_IncTick();
-}
+/* SVC_Handler, PendSV_Handler, SysTick_Handler are provided by FreeRTOS port.c */
 
 void EXTI15_10_IRQHandler(void)
 {
