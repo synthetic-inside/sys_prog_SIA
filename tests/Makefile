@@ -17,6 +17,7 @@ DUT_SRCS := \
 	../firmware/Devices/Src/light_sensor.c \
 	../firmware/App/Src/crc32.c \
 	../firmware/App/Src/incident_logic.c \
+	../firmware/App/Src/journal.c \
 	../firmware/App/Src/self_test.c
 
 TEST_SRCS := \

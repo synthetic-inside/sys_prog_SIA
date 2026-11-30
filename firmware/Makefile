@@ -11,9 +11,12 @@ SZ     := $(PREFIX)size
 
 MCU := -mcpu=cortex-m3 -mthumb
 
+GIT_REV := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+
 C_DEFS := \
 	-DUSE_HAL_DRIVER \
-	-DSTM32F103xB
+	-DSTM32F103xB \
+	-DGIT_REV=\"$(GIT_REV)\"
 
 HAL_DIR    := Drivers/STM32F1xx_HAL_Driver
 CMSIS_DEV  := Drivers/CMSIS/Device/ST/STM32F1xx
@@ -36,6 +39,7 @@ USER_SOURCES := \
 	Core/Src/syscalls.c \
 	Core/Src/sysmem.c \
 	Platform/Src/platform_board.c \
+	Platform/Src/perf.c \
 	Devices/Src/mpu6050.c \
 	Devices/Src/ssd1306.c \
 	Devices/Src/sd_spi.c \
@@ -43,6 +47,7 @@ USER_SOURCES := \
 	Devices/Src/light_sensor.c \
 	App/Src/crc32.c \
 	App/Src/incident_logic.c \
+	App/Src/journal.c \
 	App/Src/self_test.c
 
 VENDOR_SOURCES := \

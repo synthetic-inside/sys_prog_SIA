@@ -8,6 +8,7 @@
 #include "light_sensor.h"
 #include "crc32.h"
 #include "incident_logic.h"
+#include "journal.h"
 #include "self_test.h"
 
 static fake_i2c_ctx_t s_i2c_ctx;
@@ -218,6 +219,32 @@ static void test_selftest_all_pass_and_nack_anomaly(void)
   TEST_ASSERT_EQUAL(BUS_ERR_NACK, self_test_trigger_i2c_nack_anomaly(&s_i2c_bus));
 }
 
+static void test_journal_append_read_and_integrity_scan(void)
+{
+  sd_spi_t sd;
+  sd_spi_bind(&sd, &s_spi_bus);
+  TEST_ASSERT_EQUAL(BUS_OK, sd_spi_init(&sd));
+
+  journal_t j;
+  journal_bind(&j, &sd);
+  incident_ctx_t ctx;
+  incident_ctx_init(&ctx);
+  mpu6050_data_t imu = { .ax_mg = 100, .ay_mg = -50, .az_mg = 2800, .temp_mc = 25000 };
+
+  for (uint32_t i = 0U; i < 3U; i++)
+  {
+    incident_record_t rec;
+    incident_build_record(&ctx, i, 1000U * (i + 1U), INC_SHOCK, &imu, 1200U, &rec);
+    TEST_ASSERT_EQUAL(BUS_OK, journal_append(&j, &rec));
+  }
+
+  journal_t j_reboot;
+  journal_bind(&j_reboot, &sd);
+  TEST_ASSERT_EQUAL_UINT32(3U, journal_scan_integrity(&j_reboot));
+  TEST_ASSERT_EQUAL_UINT32(0U, j_reboot.crc_errors);
+  TEST_ASSERT_EQUAL_UINT32(3U, j_reboot.head_seq);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -230,5 +257,6 @@ int main(void)
   RUN_TEST(test_crc32_standard_vector);
   RUN_TEST(test_incident_logic_cargo_site_and_crc_tamper);
   RUN_TEST(test_selftest_all_pass_and_nack_anomaly);
+  RUN_TEST(test_journal_append_read_and_integrity_scan);
   return UNITY_END();
 }
