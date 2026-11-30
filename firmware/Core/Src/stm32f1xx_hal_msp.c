@@ -5,6 +5,9 @@ void HAL_MspInit(void)
   __HAL_RCC_AFIO_CLK_ENABLE();
   __HAL_RCC_PWR_CLK_ENABLE();
 
+  /* FreeRTOS on Cortex-M requires NVIC Priority Group 4 (all bits = preempt priority) */
+  HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
+
   /* Disable JTAG to keep PB3/PB4/PA15 free, keep SWD active */
   __HAL_AFIO_REMAP_SWJ_NOJTAG();
 }

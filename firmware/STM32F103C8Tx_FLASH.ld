@@ -5,9 +5,9 @@ ENTRY(Reset_Handler)
 /* Highest address of the user mode stack (8-byte aligned end of RAM) */
 _estack = ORIGIN(RAM) + LENGTH(RAM);
 
-/* Minimum heap and stack reservations */
-_Min_Heap_Size  = 0x200; /* 512 B */
-_Min_Stack_Size = 0x800; /* 2 KB  */
+/* Minimum heap and MSP stack reservations (FreeRTOS tasks have their own stacks) */
+_Min_Heap_Size  = 0x100; /* 256 B */
+_Min_Stack_Size = 0x400; /* 1 KB MSP for boot + ISRs */
 
 MEMORY
 {

@@ -21,12 +21,15 @@ C_DEFS := \
 HAL_DIR    := Drivers/STM32F1xx_HAL_Driver
 CMSIS_DEV  := Drivers/CMSIS/Device/ST/STM32F1xx
 CMSIS_CORE := Drivers/CMSIS/Core
+RTOS_DIR   := Middlewares/FreeRTOS
 
 C_INCLUDES := \
 	-ICore/Inc \
 	-IPlatform/Inc \
 	-IDevices/Inc \
 	-IApp/Inc \
+	-I$(RTOS_DIR)/include \
+	-I$(RTOS_DIR)/portable/GCC/ARM_CM3 \
 	-I$(HAL_DIR)/Inc \
 	-I$(HAL_DIR)/Inc/Legacy \
 	-I$(CMSIS_DEV)/Include \
@@ -36,6 +39,7 @@ USER_SOURCES := \
 	Core/Src/main.c \
 	Core/Src/stm32f1xx_it.c \
 	Core/Src/stm32f1xx_hal_msp.c \
+	Core/Src/stm32f1xx_hal_timebase_tim.c \
 	Core/Src/syscalls.c \
 	Core/Src/sysmem.c \
 	Platform/Src/platform_board.c \
@@ -52,6 +56,12 @@ USER_SOURCES := \
 
 VENDOR_SOURCES := \
 	$(CMSIS_DEV)/Source/Templates/system_stm32f1xx.c \
+	$(RTOS_DIR)/tasks.c \
+	$(RTOS_DIR)/queue.c \
+	$(RTOS_DIR)/list.c \
+	$(RTOS_DIR)/stream_buffer.c \
+	$(RTOS_DIR)/portable/GCC/ARM_CM3/port.c \
+	$(RTOS_DIR)/portable/MemMang/heap_4.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal_adc.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal_adc_ex.c \
