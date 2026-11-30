@@ -1,0 +1,106 @@
+@startuml all_statecharts
+title State Machines of All 6 Active Objects (Incident Recorder - LR5 QP/C)
+
+package "AO_Controller (Prio 4) - Hierarchical State Machine" {
+  [*] --> Controller_unlocked
+  state Controller_active {
+    Controller_active : CMD_MODE_SIG / incident_set_mode(); reply()
+    Controller_active : CMD_STATUS_SIG / reply(status)
+    Controller_active : CMD_CLEAR_SIG / reset counters; reply("OK CLEAR")
+    Controller_active : SAMPLE_READY_SIG / store last_imu, last_light
+
+    state Controller_unlocked {
+      Controller_unlocked : entry / seal=UNLOCKED; LED_ARM=0; LED_ALARM=0; servo(0 deg)
+    }
+    state Controller_armed {
+      Controller_armed : entry / seal=ARMED; LED_ARM=1; LED_ALARM=0; servo(90 deg)
+      Controller_armed : SAMPLE_READY_SIG [no breach] / update cache
+    }
+    state Controller_alarm {
+      Controller_alarm : entry / seal=ALARM; LED_ALARM=1; servo(180 deg); PUBLISH(ALARM_SIG)
+      Controller_alarm : BUTTON_SIG / record latency; post(AO_Logger, LOG_SIG)
+    }
+
+    Controller_unlocked --> Controller_armed : CMD_SEAL_SIG [valid pass] / reply("OK SEAL=ARMED")
+    Controller_unlocked --> Controller_alarm : BUTTON_SIG / record latency; post(LOG_SIG)
+    Controller_armed --> Controller_alarm : SAMPLE_READY_SIG [SHOCK/TILT/VIB/LIGHT] / post(LOG_SIG)
+    Controller_armed --> Controller_alarm : BUTTON_SIG / record latency; post(LOG_SIG)
+    Controller_armed --> Controller_unlocked : CMD_UNSEAL_SIG [valid pass] / reply("OK SEAL=UNLOCKED")
+    Controller_alarm --> Controller_unlocked : CMD_UNSEAL_SIG [valid pass] / reply("OK SEAL=UNLOCKED")
+  }
+}
+
+package "AO_Bus (Prio 6) - I2C1 Resource Owner" {
+  [*] --> Bus_serving
+  state Bus_serving {
+    Bus_serving : BUS_REQ_SIG [ok or streak<3] / hw_i2c_op(); post(replyTo, BUS_DONE_SIG)
+    Bus_serving : CMD_FAULT_I2C_SIG / hw_i2c_fault_probe(); reply()
+  }
+  state Bus_fault {
+    Bus_fault : entry / armX(recover_te, 10 ms)
+    Bus_fault : exit / disarm(recover_te); err_streak=0
+    Bus_fault : BUS_REQ_SIG / post(replyTo, BUS_DONE_SIG{BUS_ERR_IO})
+  }
+  Bus_serving --> Bus_fault : BUS_REQ_SIG [err_streak >= 3]
+  Bus_fault --> Bus_serving : BUS_RECOVER_SIG
+}
+
+package "AO_Sensor (Prio 5)" {
+  [*] --> Sensor_idle : armX(tick_te, 10 ms, 10 ms)
+  state Sensor_idle
+  state Sensor_waiting {
+    Sensor_waiting : SENSOR_TICK_SIG / ignored (in-flight)
+  }
+  state Sensor_fault {
+    Sensor_fault : entry / armX(retry_te, 100 ms, 100 ms)
+    Sensor_fault : exit / disarm(retry_te); fails=0
+    Sensor_fault : SENSOR_RETRY_SIG / post(AO_Bus, BUS_REQ_SIG)
+    Sensor_fault : SENSOR_TICK_SIG / ignored
+  }
+  Sensor_idle --> Sensor_waiting : SENSOR_TICK_SIG / jitter(); post(AO_Bus, BUS_REQ_SIG)
+  Sensor_waiting --> Sensor_idle : BUS_DONE_SIG [BUS_OK] / PUBLISH(SAMPLE_READY_SIG)
+  Sensor_waiting --> Sensor_idle : BUS_DONE_SIG [err & fails < 3]
+  Sensor_waiting --> Sensor_fault : BUS_DONE_SIG [err & fails >= 3]
+  Sensor_fault --> Sensor_idle : BUS_DONE_SIG [BUS_OK]
+}
+
+package "AO_Logger (Prio 2) - SPI1 MicroSD Owner" {
+  [*] --> Logger_idle
+  state Logger_idle {
+    Logger_idle : entry / QActive_recall(defer_q)
+    Logger_idle : exit / disarm(poll_te)
+    Logger_idle : CMD_LOG_SCAN_SIG / scan CRC-32; reply()
+  }
+  state Logger_writing {
+    Logger_writing : entry / write 1 block (512B); armX(poll_te, 2 ms)
+    Logger_writing : exit / disarm(poll_te)
+    Logger_writing : LOG_SIG / QActive_defer(defer_q, e)
+  }
+  Logger_idle --> Logger_writing : LOG_SIG / save rec; chunks_left=1..4
+  Logger_writing --> Logger_writing : LOG_POLL_SIG [chunks_left > 0]
+  Logger_writing --> Logger_idle : LOG_POLL_SIG [chunks_left == 0]
+}
+
+package "AO_Display (Prio 1)" {
+  [*] --> Display_idle : armX(tick_te, 500 ms)
+  state Display_idle {
+    Display_idle : SAMPLE_READY_SIG / cache imu, light
+    Display_idle : ALARM_SIG / ++alarm_cnt
+  }
+  state Display_updating {
+    Display_updating : entry / post(AO_Bus, BUS_REQ_SIG{OLED_PAGE})
+    Display_updating : BUS_DONE_SIG [page_idx < 3] / post next page
+    Display_updating : DISPLAY_TICK_SIG / ignored
+  }
+  Display_idle --> Display_updating : DISPLAY_TICK_SIG [scenario != S1] / page_idx=0
+  Display_updating --> Display_idle : BUS_DONE_SIG [page_idx >= 3]
+}
+
+package "AO_Console (Prio 3) - UART TX Owner" {
+  [*] --> Console_active
+  state Console_active {
+    Console_active : LINE_SIG / parse CLI & post CMD_*_SIG
+    Console_active : REPLY_SIG / BSP_uart_print(e->text)
+  }
+}
+@enduml

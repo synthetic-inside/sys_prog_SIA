@@ -1,37 +1,13 @@
 #include <stdio.h>
 #include <stdint.h>
-#include <string.h>
 #include "main.h"
-#include "platform_board.h"
 #include "perf.h"
-#include "mpu6050.h"
-#include "ssd1306.h"
-#include "sd_spi.h"
-#include "servo.h"
-#include "light_sensor.h"
-#include "incident_logic.h"
-#include "journal.h"
 #include "self_test.h"
-
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
-#include "semphr.h"
-#include "stream_buffer.h"
+#include "app_ao.h"
 
 #ifndef GIT_REV
 #define GIT_REV "dev"
 #endif
-
-#define IMU_PERIOD_MS   10U
-#define IMU_PERIOD_US   10000U
-#define OLED_PERIOD_MS  500U
-
-typedef enum {
-  SCENARIO_S1_IDLE    = 1,
-  SCENARIO_S2_NOMINAL = 2,
-  SCENARIO_S3_WORST   = 3
-} scenario_t;
 
 UART_HandleTypeDef huart1;
 I2C_HandleTypeDef  hi2c1;
@@ -39,43 +15,44 @@ SPI_HandleTypeDef  hspi1;
 ADC_HandleTypeDef  hadc1;
 TIM_HandleTypeDef  htim2;
 
-/* Device & App objects (reused unchanged from LR2-LR3) */
-static mpu6050_t      g_mpu;
-static ssd1306_t      g_oled;
-static sd_spi_t       g_sd;
-static light_sensor_t g_light;
-static servo_t        g_servo;
-static incident_ctx_t g_inc_ctx;
-static journal_t      g_journal;
+extern void BSP_hw_bind_all(void);
+extern bool BSP_hw_run_selftest(self_test_report_t *rep);
 
-static mpu6050_data_t g_last_imu;
-static light_sample_t g_last_light;
-static volatile scenario_t g_scenario        = SCENARIO_S2_NOMINAL;
-static volatile uint8_t    g_use_sem_no_pi   = 0U; /* For §7.2.1 priority inversion test */
+/* Static QP/C memory pools (strictly ascending block size) */
+typedef union {
+  CmdEvt     cmd;
+  BusReqEvt  bus_req;
+  BusDoneEvt bus_done;
+  SampleEvt  sample;
+} SmallEvtUnion;
 
-/* FreeRTOS handles */
-static TaskHandle_t         hEventTask  = NULL;
-static QueueHandle_t        qLog        = NULL;
-static SemaphoreHandle_t    i2cMutex    = NULL;
-static SemaphoreHandle_t    i2cBinSem   = NULL;
-static SemaphoreHandle_t    uartMutex   = NULL;
-static StreamBufferHandle_t sbUartRx    = NULL;
+typedef union {
+  TextEvt text;
+  LogEvt  log;
+} MediumEvtUnion;
 
-/* Performance metrics (identical format to LR3 + OS-specific metrics) */
-static volatile uint32_t g_btn_t_event   = 0U;
-static volatile uint32_t g_cmd_rx_cyc    = 0U;
-static volatile uint32_t g_uart_overrun  = 0U;
-static volatile uint32_t g_qlog_dropped  = 0U;
-static volatile uint32_t g_i2c_timeouts  = 0U;
+_Static_assert(sizeof(SmallEvtUnion) < sizeof(MediumEvtUnion),
+               "QP/C event pools must be registered in strictly ascending size order");
 
-static perf_stat_t   st_imu         = { .name = "imu" };
-static perf_stat_t   st_oled        = { .name = "oled" };
-static perf_stat_t   st_sd_write    = { .name = "sd_write" };
-static perf_stat_t   st_btn_latency = { .name = "btn_latency" };
-static perf_stat_t   st_cmd_latency = { .name = "cmd_latency" };
-static perf_stat_t   st_i2c_wait    = { .name = "i2c_wait" };
-static perf_stat_t   st_tick_hook   = { .name = "tick_hook" };
-static perf_jitter_t jt_imu;
+static QF_MPOOL_EL(SmallEvtUnion)  l_sml_pool[16];
+static QF_MPOOL_EL(MediumEvtUnion) l_med_pool[12];
+static QSubscrList                 l_subscr_sto[MAX_PUB_SIG];
+
+/* Static AO event queues (8 pointers each) */
+static QEvtPtr l_bus_q[8];
+static QEvtPtr l_sensor_q[8];
+static QEvtPtr l_ctrl_q[8];
+static QEvtPtr l_console_q[8];
+static QEvtPtr l_logger_q[8];
+static QEvtPtr l_display_q[8];
+
+/* Static AO FreeRTOS stacks (StackType_t = 4 bytes on Cortex-M3) */
+static StackType_t l_bus_stk[160];
+static StackType_t l_sensor_stk[160];
+static StackType_t l_ctrl_stk[160];
+static StackType_t l_console_stk[320];
+static StackType_t l_logger_stk[192];
+static StackType_t l_display_stk[160];
 
 static void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
@@ -84,516 +61,6 @@ static HAL_StatusTypeDef MX_I2C1_Init(void);
 static HAL_StatusTypeDef MX_SPI1_Init(void);
 static HAL_StatusTypeDef MX_ADC1_Init(void);
 static HAL_StatusTypeDef MX_TIM2_Init(void);
-static void reset_all_stats(void);
-
-/* ---- FreeRTOS hooks & trace ---- */
-void rtos_trace_switch_in(uint32_t prio)
-{
-  /* Output current task priority (0..7) on PROBE0/PROBE1/PROBE2 for logic analyzer chronology */
-  if ((prio & 1U) != 0U) { PROBE0_ON(); } else { PROBE0_OFF(); }
-  if ((prio & 2U) != 0U) { PROBE1_ON(); } else { PROBE1_OFF(); }
-  if ((prio & 4U) != 0U) { PROBE2_ON(); } else { PROBE2_OFF(); }
-}
-
-void rtos_assert_failed(const char *file, int line)
-{
-  taskDISABLE_INTERRUPTS();
-  printf("FATAL configASSERT %s:%d\r\n", file, line);
-  for (;;) {}
-}
-
-void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
-{
-  (void)xTask;
-  taskDISABLE_INTERRUPTS();
-  printf("FATAL stack overflow in %s\r\n", pcTaskName);
-  for (;;) {}
-}
-
-void vApplicationMallocFailedHook(void)
-{
-  taskDISABLE_INTERRUPTS();
-  printf("FATAL FreeRTOS heap exhausted\r\n");
-  for (;;) {}
-}
-
-void vApplicationTickHook(void)
-{
-  uint32_t t0 = perf_now();
-  PROBE3_ON();
-  PROBE3_OFF();
-  perf_add(&st_tick_hook, perf_now() - t0);
-}
-
-void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
-                                   StackType_t **ppxIdleTaskStackBuffer,
-                                   configSTACK_DEPTH_TYPE *pulIdleTaskStackSize)
-{
-  static StaticTask_t s_idle_tcb;
-  static StackType_t  s_idle_stk[configMINIMAL_STACK_SIZE];
-  *ppxIdleTaskTCBBuffer   = &s_idle_tcb;
-  *ppxIdleTaskStackBuffer = s_idle_stk;
-  *pulIdleTaskStackSize   = configMINIMAL_STACK_SIZE;
-}
-
-/* ---- Shared I2C1 lock helper (mutex vs binary semaphore for priority inversion test) ---- */
-static BaseType_t i2c_lock(TickType_t wait_ticks)
-{
-  uint32_t t0 = perf_now();
-  SemaphoreHandle_t lock = (g_use_sem_no_pi != 0U) ? i2cBinSem : i2cMutex;
-  BaseType_t ok = xSemaphoreTake(lock, wait_ticks);
-  perf_add(&st_i2c_wait, perf_now() - t0);
-  return ok;
-}
-
-static void i2c_unlock(void)
-{
-  SemaphoreHandle_t lock = (g_use_sem_no_pi != 0U) ? i2cBinSem : i2cMutex;
-  (void)xSemaphoreGive(lock);
-}
-
-/* ---- ISRs: minimal work, FromISR API only ---- */
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
-{
-  if (GPIO_Pin == BTN_EVENT_Pin && hEventTask != NULL)
-  {
-    BaseType_t woken = pdFALSE;
-    g_btn_t_event = perf_now();
-    vTaskNotifyGiveFromISR(hEventTask, &woken);
-    portYIELD_FROM_ISR(woken);
-  }
-}
-
-void app_uart_rx_isr(uint8_t byte)
-{
-  if (sbUartRx == NULL)
-  {
-    return;
-  }
-  BaseType_t woken = pdFALSE;
-  if (byte == '\n' || byte == '\r')
-  {
-    g_cmd_rx_cyc = perf_now();
-  }
-  if (xStreamBufferSendFromISR(sbUartRx, &byte, 1U, &woken) == 0U)
-  {
-    g_uart_overrun++;
-  }
-  portYIELD_FROM_ISR(woken);
-}
-
-/* ---- Tasks ---- */
-static void vEventTask(void *arg)
-{
-  (void)arg;
-  for (;;)
-  {
-    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-
-    uint32_t lat = perf_now() - g_btn_t_event;
-    perf_add(&st_btn_latency, lat);
-
-    platform_led_toggle(PLATFORM_LED_ALARM);
-    g_inc_ctx.incident_count++;
-    if (g_inc_ctx.seal == SEAL_ARMED)
-    {
-      g_inc_ctx.seal = SEAL_ALARM;
-    }
-    (void)servo_set_angle(&g_servo, incident_target_servo_deg(&g_inc_ctx));
-
-    incident_record_t rec;
-    incident_build_record(&g_inc_ctx, g_inc_ctx.incident_count, platform_get_tick_ms(),
-                          INC_MANUAL_BTN, &g_last_imu, g_last_light.raw, &rec);
-    if (xQueueSend(qLog, &rec, pdMS_TO_TICKS(5U)) != pdTRUE)
-    {
-      g_qlog_dropped++;
-    }
-
-    if (xSemaphoreTake(uartMutex, pdMS_TO_TICKS(20U)) == pdTRUE)
-    {
-      printf("EVT t_us=%lu name=btn_react lat_us=%lu\r\n",
-             (unsigned long)perf_now_us64(),
-             (unsigned long)perf_cycles_to_us(lat));
-      (void)xSemaphoreGive(uartMutex);
-    }
-  }
-}
-
-static void vSensorTask(void *arg)
-{
-  (void)arg;
-  TickType_t last_wake = xTaskGetTickCount();
-  uint32_t   light_div = 0U;
-
-  for (;;)
-  {
-    vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(IMU_PERIOD_MS));
-
-    uint32_t t0 = perf_now();
-    perf_jitter_sample(&jt_imu, t0);
-
-    if (i2c_lock(pdMS_TO_TICKS(5U)) == pdTRUE)
-    {
-      if (mpu6050_read(&g_mpu, &g_last_imu) == BUS_OK)
-      {
-        incident_type_t inc = incident_eval_imu(&g_inc_ctx, &g_last_imu);
-        if (inc != INC_NONE)
-        {
-          platform_led_set(PLATFORM_LED_ALARM, true);
-          (void)servo_set_angle(&g_servo, incident_target_servo_deg(&g_inc_ctx));
-          incident_record_t rec;
-          incident_build_record(&g_inc_ctx, g_inc_ctx.incident_count, platform_get_tick_ms(),
-                                inc, &g_last_imu, g_last_light.raw, &rec);
-          if (xQueueSend(qLog, &rec, 0U) != pdTRUE)
-          {
-            g_qlog_dropped++;
-          }
-        }
-      }
-      i2c_unlock();
-    }
-    else
-    {
-      g_i2c_timeouts++;
-    }
-
-    /* Every 10th tick (100 ms): read ADC light sensor */
-    if (++light_div >= 10U)
-    {
-      light_div = 0U;
-      if (light_sensor_read(&g_light, &g_last_light) == BUS_OK)
-      {
-        incident_type_t inc = incident_eval_light(&g_inc_ctx, &g_last_light);
-        if (inc != INC_NONE)
-        {
-          platform_led_set(PLATFORM_LED_ALARM, true);
-          (void)servo_set_angle(&g_servo, incident_target_servo_deg(&g_inc_ctx));
-          incident_record_t rec;
-          incident_build_record(&g_inc_ctx, g_inc_ctx.incident_count, platform_get_tick_ms(),
-                                inc, &g_last_imu, g_last_light.raw, &rec);
-          if (xQueueSend(qLog, &rec, 0U) != pdTRUE)
-          {
-            g_qlog_dropped++;
-          }
-        }
-      }
-    }
-
-    perf_add(&st_imu, perf_now() - t0);
-  }
-}
-
-static void vLoggerTask(void *arg)
-{
-  (void)arg;
-  incident_record_t rec;
-
-  for (;;)
-  {
-    TickType_t wait = (g_scenario == SCENARIO_S3_WORST) ? pdMS_TO_TICKS(50U) : portMAX_DELAY;
-    BaseType_t got  = xQueueReceive(qLog, &rec, wait);
-    if (got == pdTRUE || g_scenario == SCENARIO_S3_WORST)
-    {
-      if (got != pdTRUE)
-      {
-        incident_build_record(&g_inc_ctx, g_journal.head_seq, platform_get_tick_ms(),
-                              INC_SHOCK, &g_last_imu, g_last_light.raw, &rec);
-      }
-      uint32_t t0 = perf_now();
-      (void)journal_append(&g_journal, &rec);
-      if (g_scenario == SCENARIO_S3_WORST)
-      {
-        for (uint8_t k = 0U; k < 3U; k++)
-        {
-          (void)journal_append(&g_journal, &rec);
-        }
-      }
-      perf_add(&st_sd_write, perf_now() - t0);
-    }
-  }
-}
-
-static void vOledTask(void *arg)
-{
-  (void)arg;
-  char line[24];
-
-  for (;;)
-  {
-    uint32_t period = (g_scenario == SCENARIO_S3_WORST) ? 150U : OLED_PERIOD_MS;
-    vTaskDelay(pdMS_TO_TICKS(period));
-    platform_led_toggle(PLATFORM_LED_HEARTBEAT);
-
-    if (g_scenario == SCENARIO_S1_IDLE)
-    {
-      continue;
-    }
-
-    uint32_t t0 = perf_now();
-    /* Acquire I2C1 lock per page so vSensorTask (prio 4) is never blocked for full screen */
-    for (uint8_t page = 0U; page < 3U; page++)
-    {
-      if (page == 0U)
-      {
-        snprintf(line, sizeof(line), "%s %s",
-                 incident_mode_str(g_inc_ctx.mode),
-                 incident_seal_str(g_inc_ctx.seal));
-      }
-      else if (page == 1U)
-      {
-        snprintf(line, sizeof(line), "INC:%lu N:%lu",
-                 (unsigned long)g_inc_ctx.incident_count,
-                 (unsigned long)mpu6050_accel_norm_mg(&g_last_imu));
-      }
-      else
-      {
-        snprintf(line, sizeof(line), "LGT:%u%% RTOS:S%u",
-                 (unsigned int)g_last_light.percent,
-                 (unsigned int)g_scenario);
-      }
-
-      if (i2c_lock(pdMS_TO_TICKS(50U)) == pdTRUE)
-      {
-        (void)ssd1306_draw_text_page(&g_oled, page, line);
-        i2c_unlock();
-      }
-    }
-    perf_add(&st_oled, perf_now() - t0);
-  }
-}
-
-static void print_stats_locked(void)
-{
-  perf_print_stat(&st_imu);
-  perf_print_stat(&st_oled);
-  perf_print_stat(&st_sd_write);
-  perf_print_stat(&st_btn_latency);
-  perf_print_stat(&st_cmd_latency);
-  perf_print_stat(&st_i2c_wait);
-  perf_print_stat(&st_tick_hook);
-  printf("JITTER task=imu n=%lu min_us=%ld max_us=%ld missed=%lu\r\n",
-         (unsigned long)jt_imu.count,
-         (long)(jt_imu.count ? jt_imu.jitter_min_us : 0),
-         (long)(jt_imu.count ? jt_imu.jitter_max_us : 0),
-         (unsigned long)jt_imu.missed);
-  printf("UART overrun=%lu qlog_drop=%lu i2c_to=%lu\r\n",
-         (unsigned long)g_uart_overrun,
-         (unsigned long)g_qlog_dropped,
-         (unsigned long)g_i2c_timeouts);
-}
-
-static void handle_cli_cmd(const char *cmd)
-{
-  if (xSemaphoreTake(uartMutex, pdMS_TO_TICKS(100U)) != pdTRUE)
-  {
-    return;
-  }
-
-  if (strcmp(cmd, "STATUS") == 0)
-  {
-    printf("STATUS mode=%s seal=%s inc=%lu norm_mg=%lu light=%u sc=S%u\r\n",
-           incident_mode_str(g_inc_ctx.mode),
-           incident_seal_str(g_inc_ctx.seal),
-           (unsigned long)g_inc_ctx.incident_count,
-           (unsigned long)mpu6050_accel_norm_mg(&g_last_imu),
-           (unsigned int)g_last_light.raw,
-           (unsigned int)g_scenario);
-  }
-  else if (strcmp(cmd, "MODE CARGO") == 0)
-  {
-    incident_set_mode(&g_inc_ctx, REC_MODE_CARGO);
-    printf("OK MODE=CARGO\r\n");
-  }
-  else if (strcmp(cmd, "MODE SITE") == 0)
-  {
-    incident_set_mode(&g_inc_ctx, REC_MODE_SITE);
-    printf("OK MODE=SITE\r\n");
-  }
-  else if (strncmp(cmd, "SEAL ", 5U) == 0)
-  {
-    bool ok = incident_seal(&g_inc_ctx, cmd + 5);
-    if (ok)
-    {
-      platform_led_set(PLATFORM_LED_ARM, true);
-      platform_led_set(PLATFORM_LED_ALARM, false);
-      (void)servo_set_angle(&g_servo, incident_target_servo_deg(&g_inc_ctx));
-    }
-    printf("%s SEAL=%s\r\n", ok ? "OK" : "ERR", incident_seal_str(g_inc_ctx.seal));
-  }
-  else if (strncmp(cmd, "UNSEAL ", 7U) == 0)
-  {
-    bool ok = incident_unseal(&g_inc_ctx, cmd + 7);
-    if (ok)
-    {
-      platform_led_set(PLATFORM_LED_ARM, false);
-      platform_led_set(PLATFORM_LED_ALARM, false);
-      (void)servo_set_angle(&g_servo, incident_target_servo_deg(&g_inc_ctx));
-    }
-    printf("%s SEAL=%s\r\n", ok ? "OK" : "ERR", incident_seal_str(g_inc_ctx.seal));
-  }
-  else if (strcmp(cmd, "LOG") == 0)
-  {
-    uint32_t valid = journal_scan_integrity(&g_journal);
-    printf("LOG valid=%lu crc_err=%lu head=%lu\r\n",
-           (unsigned long)valid, (unsigned long)g_journal.crc_errors,
-           (unsigned long)g_journal.head_seq);
-  }
-  else if (strcmp(cmd, "CLEAR") == 0)
-  {
-    g_inc_ctx.incident_count = 0U;
-    g_journal.head_seq       = 0U;
-    g_journal.valid_count    = 0U;
-    printf("OK CLEAR\r\n");
-  }
-  else if (strcmp(cmd, "STATS") == 0)
-  {
-    print_stats_locked();
-  }
-  else if (strcmp(cmd, "TASKS") == 0)
-  {
-    static char s_stats_buf[384];
-    vTaskGetRunTimeStats(s_stats_buf);
-    printf("%s\r\n", s_stats_buf);
-  }
-  else if (strcmp(cmd, "STACK") == 0)
-  {
-    TaskStatus_t st[8];
-    UBaseType_t  n = uxTaskGetSystemState(st, 8U, NULL);
-    for (UBaseType_t i = 0U; i < n; i++)
-    {
-      printf("STACK task=%s free_min_words=%u\r\n",
-             st[i].pcTaskName, (unsigned int)st[i].usStackHighWaterMark);
-    }
-    printf("STACK task=MSP used=%lu reserved=%lu\r\n",
-           (unsigned long)stack_used_bytes(), (unsigned long)stack_reserved_bytes());
-  }
-  else if (strcmp(cmd, "MEM") == 0 || strcmp(cmd, "OSHEAP") == 0)
-  {
-    printf("HEAP free=%u min_ever_free=%u total=%u\r\n",
-           (unsigned int)xPortGetFreeHeapSize(),
-           (unsigned int)xPortGetMinimumEverFreeHeapSize(),
-           (unsigned int)configTOTAL_HEAP_SIZE);
-    printf("STACK used=%lu reserved=%lu\r\n",
-           (unsigned long)stack_used_bytes(), (unsigned long)stack_reserved_bytes());
-  }
-  else if (strcmp(cmd, "RESET_STATS") == 0)
-  {
-    reset_all_stats();
-    printf("OK RESET_STATS\r\n");
-  }
-  else if (strcmp(cmd, "SCENARIO S1") == 0)
-  {
-    g_scenario = SCENARIO_S1_IDLE;
-    reset_all_stats();
-    printf("OK SCENARIO=S1\r\n");
-  }
-  else if (strcmp(cmd, "SCENARIO S2") == 0)
-  {
-    g_scenario = SCENARIO_S2_NOMINAL;
-    reset_all_stats();
-    printf("OK SCENARIO=S2\r\n");
-  }
-  else if (strcmp(cmd, "SCENARIO S3") == 0)
-  {
-    g_scenario = SCENARIO_S3_WORST;
-    reset_all_stats();
-    printf("OK SCENARIO=S3\r\n");
-  }
-  else if (strcmp(cmd, "OS_TEST PRIO_INV") == 0)
-  {
-    g_use_sem_no_pi ^= 1U;
-    perf_stat_reset(&st_i2c_wait);
-    printf("OK PRIO_INV mode=%s\r\n",
-           g_use_sem_no_pi ? "BINARY_SEM_NO_PI" : "MUTEX_WITH_PI");
-  }
-  else if (strcmp(cmd, "OS_TEST QFULL") == 0)
-  {
-    incident_record_t dummy = { .magic = INCIDENT_MAGIC };
-    uint32_t dropped = 0U;
-    for (uint32_t i = 0U; i < 32U; i++)
-    {
-      if (xQueueSend(qLog, &dummy, 0U) != pdTRUE)
-      {
-        dropped++;
-      }
-    }
-    g_qlog_dropped += dropped;
-    printf("OS_TEST QFULL sent=32 dropped=%lu\r\n", (unsigned long)dropped);
-  }
-  else if (strcmp(cmd, "OS_TEST STARVE") == 0)
-  {
-    /* Controlled 500 ms busy burn at prio 3 to demonstrate starvation of prio 1-2 & IDLE */
-    uint32_t t0 = perf_now();
-    while (perf_cycles_to_us(perf_now() - t0) < 500000U) {}
-    printf("OS_TEST STARVE burn_ms=500 done\r\n");
-  }
-  else if (strcmp(cmd, "FAULT I2C") == 0)
-  {
-    uint32_t t0 = perf_now();
-    bus_status_t st = BUS_ERR_TIMEOUT;
-    if (i2c_lock(pdMS_TO_TICKS(50U)) == pdTRUE)
-    {
-      st = self_test_trigger_i2c_nack_anomaly(platform_get_i2c1());
-      i2c_unlock();
-    }
-    printf("FAULT iface=I2C st=%d block_us=%lu\r\n",
-           (int)st, (unsigned long)perf_cycles_to_us(perf_now() - t0));
-  }
-  else
-  {
-    printf("ERR unknown_cmd=%s\r\n", cmd);
-  }
-
-  (void)xSemaphoreGive(uartMutex);
-}
-
-static void vCmdTask(void *arg)
-{
-  (void)arg;
-  char   line[64];
-  size_t len = 0U;
-
-  for (;;)
-  {
-    uint8_t c = 0U;
-    if (xStreamBufferReceive(sbUartRx, &c, 1U, portMAX_DELAY) == 1U)
-    {
-      if (c == '\r' || c == '\n')
-      {
-        if (len > 0U)
-        {
-          line[len] = '\0';
-          handle_cli_cmd(line);
-          if (g_cmd_rx_cyc != 0U)
-          {
-            perf_add(&st_cmd_latency, perf_now() - g_cmd_rx_cyc);
-            g_cmd_rx_cyc = 0U;
-          }
-          len = 0U;
-        }
-      }
-      else if (len < (sizeof(line) - 1U))
-      {
-        line[len++] = (char)c;
-      }
-    }
-  }
-}
-
-static void reset_all_stats(void)
-{
-  perf_stat_reset(&st_imu);
-  perf_stat_reset(&st_oled);
-  perf_stat_reset(&st_sd_write);
-  perf_stat_reset(&st_btn_latency);
-  perf_stat_reset(&st_cmd_latency);
-  perf_stat_reset(&st_i2c_wait);
-  perf_stat_reset(&st_tick_hook);
-  perf_jitter_reset(&jt_imu, IMU_PERIOD_US);
-  g_uart_overrun = 0U;
-  g_qlog_dropped = 0U;
-  g_i2c_timeouts = 0U;
-}
 
 int main(void)
 {
@@ -609,53 +76,66 @@ int main(void)
   }
   setvbuf(stdout, NULL, _IONBF, 0);
 
-  __HAL_UART_ENABLE_IT(&huart1, UART_IT_RXNE);
-  HAL_NVIC_SetPriority(USART1_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
-  HAL_NVIC_EnableIRQ(USART1_IRQn);
-
   (void)MX_I2C1_Init();
   (void)MX_SPI1_Init();
   (void)MX_ADC1_Init();
   (void)MX_TIM2_Init();
   (void)HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
 
-  platform_board_init();
-  mpu6050_bind(&g_mpu, platform_get_i2c1(), MPU6050_ADDR_DEFAULT);
-  ssd1306_bind(&g_oled, platform_get_i2c1(), SSD1306_ADDR_DEFAULT);
-  sd_spi_bind(&g_sd, platform_get_spi1());
-  light_sensor_bind(&g_light, platform_get_adc1());
-  servo_bind(&g_servo, platform_get_pwm_servo());
-  incident_ctx_init(&g_inc_ctx);
-  journal_bind(&g_journal, &g_sd);
+  BSP_hw_bind_all();
 
   uint32_t boot_t0 = perf_now();
   self_test_report_t rep;
-  bool ok = self_test_run(&g_mpu, &g_oled, &g_sd, &g_light, &g_servo, &rep);
+  bool ok = BSP_hw_run_selftest(&rep);
   uint32_t boot_us = perf_cycles_to_us(perf_now() - boot_t0);
 
-  printf("\r\nBOOT app=incident_recorder arch=freertos lab=LR4 git=%s sysclk=%lu boot_us=%lu selftest=%s\r\n",
+  printf("\r\nBOOT app=incident_recorder arch=qpc_freertos lab=LR5 git=%s sysclk=%lu boot_us=%lu selftest=%s\r\n",
          GIT_REV, (unsigned long)HAL_RCC_GetSysClockFreq(),
          (unsigned long)boot_us, ok ? "PASS" : "FAIL");
 
-  platform_led_set(PLATFORM_LED_ARM, ok);
-  reset_all_stats();
+  BSP_reset_stats();
 
-  qLog      = xQueueCreate(16U, sizeof(incident_record_t));
-  i2cMutex  = xSemaphoreCreateMutex();
-  i2cBinSem = xSemaphoreCreateBinary();
-  uartMutex = xSemaphoreCreateMutex();
-  sbUartRx  = xStreamBufferCreate(128U, 1U);
-  configASSERT(qLog && i2cMutex && i2cBinSem && uartMutex && sbUartRx);
-  (void)xSemaphoreGive(i2cBinSem);
+  /* Initialize QP/C framework on top of FreeRTOS */
+  QF_init();
+  QF_poolInit(l_sml_pool, sizeof(l_sml_pool), sizeof(l_sml_pool[0]));
+  QF_poolInit(l_med_pool, sizeof(l_med_pool), sizeof(l_med_pool[0]));
+  QActive_psInit(l_subscr_sto, Q_DIM(l_subscr_sto));
 
-  configASSERT(xTaskCreate(vEventTask,  "event",  224U, NULL, 5U, &hEventTask) == pdPASS);
-  configASSERT(xTaskCreate(vSensorTask, "sensor", 224U, NULL, 4U, NULL)        == pdPASS);
-  configASSERT(xTaskCreate(vCmdTask,    "cmd",    384U, NULL, 3U, NULL)        == pdPASS);
-  configASSERT(xTaskCreate(vLoggerTask, "logger", 256U, NULL, 2U, NULL)        == pdPASS);
-  configASSERT(xTaskCreate(vOledTask,   "oled",   256U, NULL, 1U, NULL)        == pdPASS);
+  Bus_ctor();
+  Sensor_ctor();
+  Controller_ctor();
+  Console_ctor();
+  Logger_ctor();
+  Display_ctor();
 
-  vTaskStartScheduler();
-  for (;;) {}
+  QActive_setAttr(AO_Bus,        TASK_NAME_ATTR, "Bus");
+  QActive_setAttr(AO_Sensor,     TASK_NAME_ATTR, "Sensor");
+  QActive_setAttr(AO_Controller, TASK_NAME_ATTR, "Controller");
+  QActive_setAttr(AO_Console,    TASK_NAME_ATTR, "Console");
+  QActive_setAttr(AO_Logger,     TASK_NAME_ATTR, "Logger");
+  QActive_setAttr(AO_Display,    TASK_NAME_ATTR, "Display");
+
+  QActive_start(AO_Bus,        PRIO_BUS,        l_bus_q,     Q_DIM(l_bus_q),
+                l_bus_stk,     sizeof(l_bus_stk),     (void *)0);
+  QActive_start(AO_Sensor,     PRIO_SENSOR,     l_sensor_q,  Q_DIM(l_sensor_q),
+                l_sensor_stk,  sizeof(l_sensor_stk),  (void *)0);
+  QActive_start(AO_Controller, PRIO_CONTROLLER, l_ctrl_q,    Q_DIM(l_ctrl_q),
+                l_ctrl_stk,    sizeof(l_ctrl_stk),    (void *)0);
+  QActive_start(AO_Console,    PRIO_CONSOLE,    l_console_q, Q_DIM(l_console_q),
+                l_console_stk, sizeof(l_console_stk), (void *)0);
+  QActive_start(AO_Logger,     PRIO_LOGGER,     l_logger_q,  Q_DIM(l_logger_q),
+                l_logger_stk,  sizeof(l_logger_stk),  (void *)0);
+  QActive_start(AO_Display,    PRIO_DISPLAY,    l_display_q, Q_DIM(l_display_q),
+                l_display_stk, sizeof(l_display_stk), (void *)0);
+
+  BSP_trace_register_ao(AO_Bus);
+  BSP_trace_register_ao(AO_Sensor);
+  BSP_trace_register_ao(AO_Controller);
+  BSP_trace_register_ao(AO_Console);
+  BSP_trace_register_ao(AO_Logger);
+  BSP_trace_register_ao(AO_Display);
+
+  return QF_run(); /* Calls QF_onStartup() and vTaskStartScheduler() */
 }
 
 static void SystemClock_Config(void)
@@ -720,9 +200,6 @@ static void MX_GPIO_Init(void)
   gpio.Mode = GPIO_MODE_IT_FALLING;
   gpio.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(BTN_EVENT_GPIO_Port, &gpio);
-
-  HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
-  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
 
 static HAL_StatusTypeDef MX_USART1_UART_Init(void)
