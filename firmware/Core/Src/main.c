@@ -1,6 +1,14 @@
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 #include "main.h"
+#include "platform_board.h"
+#include "mpu6050.h"
+#include "ssd1306.h"
+#include "sd_spi.h"
+#include "servo.h"
+#include "light_sensor.h"
+#include "self_test.h"
 
 UART_HandleTypeDef huart1;
 I2C_HandleTypeDef  hi2c1;
@@ -11,6 +19,12 @@ TIM_HandleTypeDef  htim2;
 static volatile uint32_t g_btn_presses = 0U;
 static volatile uint8_t  g_btn_event   = 0U;
 
+static mpu6050_t      g_mpu;
+static ssd1306_t      g_oled;
+static sd_spi_t       g_sd;
+static light_sensor_t g_light;
+static servo_t        g_servo;
+
 static void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static HAL_StatusTypeDef MX_USART1_UART_Init(void);
@@ -18,9 +32,8 @@ static HAL_StatusTypeDef MX_I2C1_Init(void);
 static HAL_StatusTypeDef MX_SPI1_Init(void);
 static HAL_StatusTypeDef MX_ADC1_Init(void);
 static HAL_StatusTypeDef MX_TIM2_Init(void);
-static void i2c1_scan(void);
-static HAL_StatusTypeDef spi1_sd_wakeup_probe(void);
-static uint16_t adc1_read_single(void);
+static void print_selftest(const self_test_report_t *rep, bool all_ok);
+static void handle_cli_line(const char *cmd);
 
 int main(void)
 {
@@ -28,71 +41,169 @@ int main(void)
   SystemClock_Config();
   MX_GPIO_Init();
 
-  HAL_StatusTypeDef st_uart = MX_USART1_UART_Init();
-  if (st_uart != HAL_OK)
+  if (MX_USART1_UART_Init() != HAL_OK)
   {
     Error_Handler();
   }
-
-  /* Disable stdout buffering so printf flushes immediately over UART1 */
   setvbuf(stdout, NULL, _IONBF, 0);
 
-  HAL_StatusTypeDef st_i2c = MX_I2C1_Init();
-  HAL_StatusTypeDef st_spi = MX_SPI1_Init();
-  HAL_StatusTypeDef st_adc = MX_ADC1_Init();
-  HAL_StatusTypeDef st_tim = MX_TIM2_Init();
-  HAL_StatusTypeDef st_pwm = HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
+  (void)MX_I2C1_Init();
+  (void)MX_SPI1_Init();
+  (void)MX_ADC1_Init();
+  (void)MX_TIM2_Init();
+  (void)HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
 
-  printf("\r\nhello from STM32\r\n");
-  printf("Incident Recorder (Cargo + Site) - LR1 Bring-Up\r\n");
-  printf("MCU: STM32F103C8T6 | SYSCLK: %lu Hz\r\n", (unsigned long)HAL_RCC_GetSysClockFreq());
-  printf("HAL init: USART1=%s I2C1=%s SPI1=%s ADC1=%s TIM2=%s PWM=%s\r\n",
-         st_uart == HAL_OK ? "OK" : "ERR",
-         st_i2c  == HAL_OK ? "OK" : "ERR",
-         st_spi  == HAL_OK ? "OK" : "ERR",
-         st_adc  == HAL_OK ? "OK" : "ERR",
-         st_tim  == HAL_OK ? "OK" : "ERR",
-         st_pwm  == HAL_OK ? "OK" : "ERR");
+  platform_board_init();
+  mpu6050_bind(&g_mpu, platform_get_i2c1(), MPU6050_ADDR_DEFAULT);
+  ssd1306_bind(&g_oled, platform_get_i2c1(), SSD1306_ADDR_DEFAULT);
+  sd_spi_bind(&g_sd, platform_get_spi1());
+  light_sensor_bind(&g_light, platform_get_adc1());
+  servo_bind(&g_servo, platform_get_pwm_servo());
 
-  /* Verify I2C1 bus activity (visible on Wokwi Logic Analyzer) */
-  i2c1_scan();
+  printf("\r\nBOOT app=incident_recorder lab=LR2 mcu=STM32F103C8 sysclk=%lu\r\n",
+         (unsigned long)HAL_RCC_GetSysClockFreq());
 
-  /* Send 80 dummy clocks over SPI1 with CS# HIGH (SD card wake-up probe) */
-  HAL_StatusTypeDef st_sd_probe = spi1_sd_wakeup_probe();
-  printf("SPI1 probe (80 dummy clocks, CS#=HIGH): %s\r\n",
-         st_sd_probe == HAL_OK ? "OK" : "ERR");
+  self_test_report_t rep;
+  bool ok = self_test_run(&g_mpu, &g_oled, &g_sd, &g_light, &g_servo, &rep);
+  print_selftest(&rep, ok);
 
-  /* Set initial armed LED ON, alarm LED OFF */
-  HAL_GPIO_WritePin(LED_ARM_GPIO_Port, LED_ARM_Pin, GPIO_PIN_SET);
-  HAL_GPIO_WritePin(LED_ALARM_GPIO_Port, LED_ALARM_Pin, GPIO_PIN_RESET);
+  platform_led_set(PLATFORM_LED_ARM, ok);
+  platform_led_set(PLATFORM_LED_ALARM, !ok);
+  (void)ssd1306_draw_text_page(&g_oled, 1U, ok ? "SELFTEST: PASS" : "SELFTEST: FAIL");
 
-  uint32_t last_tick_ms = HAL_GetTick();
-  uint8_t  servo_toggle = 0U;
+  char   cli_buf[64];
+  size_t cli_len = 0U;
+  uint32_t last_ms = platform_get_tick_ms();
 
   while (1)
   {
+    int ch = platform_uart_getc_nonblocking();
+    if (ch >= 0)
+    {
+      if (ch == '\r' || ch == '\n')
+      {
+        if (cli_len > 0U)
+        {
+          cli_buf[cli_len] = '\0';
+          handle_cli_line(cli_buf);
+          cli_len = 0U;
+        }
+      }
+      else if (cli_len < sizeof(cli_buf) - 1U)
+      {
+        cli_buf[cli_len++] = (char)ch;
+      }
+    }
+
     if (g_btn_event != 0U)
     {
       g_btn_event = 0U;
-      HAL_GPIO_TogglePin(LED_ALARM_GPIO_Port, LED_ALARM_Pin);
-      servo_toggle ^= 1U;
-      __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, servo_toggle ? 2000U : 1500U);
-      printf("event button count=%lu servo_us=%u\r\n",
+      platform_led_toggle(PLATFORM_LED_ALARM);
+      uint8_t next_deg = (g_servo.last_angle_deg == 90U) ? 180U : 90U;
+      (void)servo_set_angle(&g_servo, next_deg);
+      printf("EVT btn_count=%lu servo_deg=%u pulse_us=%u\r\n",
              (unsigned long)g_btn_presses,
-             servo_toggle ? 2000U : 1500U);
+             (unsigned int)g_servo.last_angle_deg,
+             (unsigned int)g_servo.last_pulse_us);
     }
 
-    uint32_t now = HAL_GetTick();
-    if ((now - last_tick_ms) >= 1000U)
+    uint32_t now = platform_get_tick_ms();
+    if ((now - last_ms) >= 1000U)
     {
-      last_tick_ms = now;
-      HAL_GPIO_TogglePin(LED_HEARTBEAT_GPIO_Port, LED_HEARTBEAT_Pin);
-      uint16_t adc_raw = adc1_read_single();
-      printf("tick %lu adc=%u btn=%lu\r\n",
+      last_ms = now;
+      platform_led_toggle(PLATFORM_LED_HEARTBEAT);
+
+      mpu6050_data_t imu = {0};
+      light_sample_t light = {0};
+      (void)mpu6050_read(&g_mpu, &imu);
+      (void)light_sensor_read(&g_light, &light);
+
+      printf("SAMPLE t_ms=%lu ax=%ld ay=%ld az=%ld norm=%lu temp_mc=%ld light_raw=%u light_mv=%u\r\n",
              (unsigned long)now,
-             (unsigned int)adc_raw,
-             (unsigned long)g_btn_presses);
+             (long)imu.ax_mg, (long)imu.ay_mg, (long)imu.az_mg,
+             (unsigned long)mpu6050_accel_norm_mg(&imu),
+             (long)imu.temp_mc,
+             (unsigned int)light.raw,
+             (unsigned int)light.mv);
     }
+  }
+}
+
+static void print_selftest(const self_test_report_t *rep, bool all_ok)
+{
+  printf("SELFTEST dev=mpu6050 status=%s id=0x%02X norm_mg=%lu temp_mc=%ld\r\n",
+         rep->mpu_ok ? "OK" : "FAIL",
+         (unsigned int)rep->mpu_id,
+         (unsigned long)rep->mpu_norm_mg,
+         (long)rep->mpu_temp_mc);
+  printf("SELFTEST dev=ssd1306 status=%s addr=0x3C\r\n",
+         rep->oled_ok ? "OK" : "FAIL");
+  printf("SELFTEST dev=sd_spi status=%s ocr=0x%08lX rw_match=%u\r\n",
+         rep->sd_ok ? "OK" : "FAIL",
+         (unsigned long)rep->sd_ocr,
+         rep->sd_rw_match ? 1U : 0U);
+  printf("SELFTEST dev=light_adc status=%s raw=%u mv=%u pct=%u\r\n",
+         rep->light_ok ? "OK" : "FAIL",
+         (unsigned int)rep->light_sample.raw,
+         (unsigned int)rep->light_sample.mv,
+         (unsigned int)rep->light_sample.percent);
+  printf("SELFTEST dev=servo_pwm status=%s pulse_us=%u\r\n",
+         rep->servo_ok ? "OK" : "FAIL",
+         (unsigned int)rep->servo_pulse_us);
+  printf("SELFTEST summary=%s\r\n", all_ok ? "PASS" : "FAIL");
+}
+
+static void handle_cli_line(const char *cmd)
+{
+  if (strcmp(cmd, "SELFTEST") == 0)
+  {
+    self_test_report_t rep;
+    bool ok = self_test_run(&g_mpu, &g_oled, &g_sd, &g_light, &g_servo, &rep);
+    print_selftest(&rep, ok);
+  }
+  else if (strcmp(cmd, "PROBE I2C") == 0)
+  {
+    uint8_t id = 0U;
+    mpu6050_data_t imu = {0};
+    bus_status_t s1 = mpu6050_read_id(&g_mpu, &id);
+    bus_status_t s2 = mpu6050_read(&g_mpu, &imu);
+    bus_status_t s3 = ssd1306_draw_text_page(&g_oled, 2U, "I2C PROBE OK");
+    printf("PROBE iface=I2C id=0x%02X st_id=%d st_burst=%d st_oled=%d\r\n",
+           (unsigned int)id, (int)s1, (int)s2, (int)s3);
+  }
+  else if (strcmp(cmd, "PROBE SPI") == 0)
+  {
+    static uint8_t s_blk[SD_BLOCK_SIZE];
+    memset(s_blk, 0x5AU, sizeof(s_blk));
+    bus_status_t sw = sd_spi_write_block(&g_sd, 101U, s_blk);
+    bus_status_t sr = sd_spi_read_block(&g_sd, 101U, s_blk);
+    printf("PROBE iface=SPI lba=101 st_wr=%d st_rd=%d b0=0x%02X\r\n",
+           (int)sw, (int)sr, (unsigned int)s_blk[0]);
+  }
+  else if (strcmp(cmd, "PROBE PWM") == 0)
+  {
+    (void)servo_set_angle(&g_servo, 0U);
+    platform_delay_ms(100U);
+    (void)servo_set_angle(&g_servo, 180U);
+    platform_delay_ms(100U);
+    (void)servo_set_angle(&g_servo, 90U);
+    printf("PROBE iface=PWM pulses=1000,2000,1500\r\n");
+  }
+  else if (strcmp(cmd, "PROBE ADC") == 0)
+  {
+    light_sample_t ls = {0};
+    bus_status_t st = light_sensor_read(&g_light, &ls);
+    printf("PROBE iface=ADC st=%d raw=%u mv=%u\r\n",
+           (int)st, (unsigned int)ls.raw, (unsigned int)ls.mv);
+  }
+  else if (strcmp(cmd, "PROBE ANOMALY") == 0)
+  {
+    bus_status_t st = self_test_trigger_i2c_nack_anomaly(platform_get_i2c1());
+    printf("PROBE iface=I2C_ANOMALY addr=0x55 st=%d (expected NACK=-1)\r\n", (int)st);
+  }
+  else
+  {
+    printf("ERR unknown_cmd=%s cmds=SELFTEST|PROBE I2C|PROBE SPI|PROBE PWM|PROBE ADC|PROBE ANOMALY\r\n", cmd);
   }
 }
 
@@ -105,65 +216,12 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
   }
 }
 
-static void i2c1_scan(void)
-{
-  uint8_t found = 0U;
-  printf("I2C1 scan (0x08..0x77):\r\n");
-
-  for (uint8_t addr = 0x08U; addr <= 0x77U; addr++)
-  {
-    if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(addr << 1), 2U, 20U) == HAL_OK)
-    {
-      const char *name = "unknown";
-      if (addr == 0x3CU)
-      {
-        name = "SSD1306 OLED";
-      }
-      else if (addr == 0x68U)
-      {
-        name = "MPU-6050 IMU";
-      }
-      printf("  - found 0x%02X (%s)\r\n", (unsigned int)addr, name);
-      found++;
-    }
-  }
-
-  printf("I2C1 scan done: %u device(s) found\r\n", (unsigned int)found);
-}
-
-static HAL_StatusTypeDef spi1_sd_wakeup_probe(void)
-{
-  uint8_t dummy[10];
-  for (size_t i = 0U; i < sizeof(dummy); i++)
-  {
-    dummy[i] = 0xFFU;
-  }
-  HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, GPIO_PIN_SET);
-  return HAL_SPI_Transmit(&hspi1, dummy, (uint16_t)sizeof(dummy), 100U);
-}
-
-static uint16_t adc1_read_single(void)
-{
-  if (HAL_ADC_Start(&hadc1) != HAL_OK)
-  {
-    return 0U;
-  }
-  uint16_t val = 0U;
-  if (HAL_ADC_PollForConversion(&hadc1, 20U) == HAL_OK)
-  {
-    val = (uint16_t)HAL_ADC_GetValue(&hadc1);
-  }
-  (void)HAL_ADC_Stop(&hadc1);
-  return val;
-}
-
 static void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef       osc       = {0};
   RCC_ClkInitTypeDef       clk       = {0};
   RCC_PeriphCLKInitTypeDef periphclk = {0};
 
-  /* 8 MHz HSE -> PLL x9 -> 72 MHz SYSCLK */
   osc.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   osc.HSEState       = RCC_HSE_ON;
   osc.HSEPredivValue = RCC_HSE_PREDIV_DIV1;
@@ -179,15 +237,14 @@ static void SystemClock_Config(void)
   clk.ClockType      = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK |
                        RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
   clk.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
-  clk.AHBCLKDivider  = RCC_SYSCLK_DIV1;  /* 72 MHz */
-  clk.APB1CLKDivider = RCC_HCLK_DIV2;    /* 36 MHz (TIM2..4 = 72 MHz) */
-  clk.APB2CLKDivider = RCC_HCLK_DIV1;    /* 72 MHz */
+  clk.AHBCLKDivider  = RCC_SYSCLK_DIV1;
+  clk.APB1CLKDivider = RCC_HCLK_DIV2;
+  clk.APB2CLKDivider = RCC_HCLK_DIV1;
   if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
   }
 
-  /* ADC clock: 72 MHz / 6 = 12 MHz (max 14 MHz per DS5319) */
   periphclk.PeriphClockSelection = RCC_PERIPHCLK_ADC;
   periphclk.AdcClockSelection    = RCC_ADCPCLK2_DIV6;
   if (HAL_RCCEx_PeriphCLKConfig(&periphclk) != HAL_OK)
@@ -204,34 +261,29 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
   __HAL_RCC_GPIOC_CLK_ENABLE();
 
-  /* Initial output states: SD CS# HIGH, PC13 LED HIGH (OFF), status/probe LOW */
   HAL_GPIO_WritePin(GPIOA, SD_CS_Pin, GPIO_PIN_SET);
   HAL_GPIO_WritePin(GPIOA, PROBE2_Pin, GPIO_PIN_RESET);
   HAL_GPIO_WritePin(GPIOB, LED_ARM_Pin | LED_ALARM_Pin | PROBE0_Pin | PROBE1_Pin | PROBE3_Pin, GPIO_PIN_RESET);
   HAL_GPIO_WritePin(GPIOC, LED_HEARTBEAT_Pin, GPIO_PIN_SET);
 
-  /* PA4 (SD_CS), PA8 (PROBE2) */
   gpio.Pin   = SD_CS_Pin | PROBE2_Pin;
   gpio.Mode  = GPIO_MODE_OUTPUT_PP;
   gpio.Pull  = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOA, &gpio);
 
-  /* PB1 (LED_ARM), PB10 (LED_ALARM), PB11 (PROBE3), PB14 (PROBE0), PB15 (PROBE1) */
   gpio.Pin   = LED_ARM_Pin | LED_ALARM_Pin | PROBE0_Pin | PROBE1_Pin | PROBE3_Pin;
   gpio.Mode  = GPIO_MODE_OUTPUT_PP;
   gpio.Pull  = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOB, &gpio);
 
-  /* PC13 (Onboard Heartbeat LED, active LOW on Blue Pill) */
   gpio.Pin   = LED_HEARTBEAT_Pin;
   gpio.Mode  = GPIO_MODE_OUTPUT_PP;
   gpio.Pull  = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOC, &gpio);
 
-  /* PB12 (User Event Button -> EXTI12 falling edge, internal pull-up) */
   gpio.Pin  = BTN_EVENT_Pin;
   gpio.Mode = GPIO_MODE_IT_FALLING;
   gpio.Pull = GPIO_PULLUP;
@@ -257,7 +309,7 @@ static HAL_StatusTypeDef MX_USART1_UART_Init(void)
 static HAL_StatusTypeDef MX_I2C1_Init(void)
 {
   hi2c1.Instance             = I2C1;
-  hi2c1.Init.ClockSpeed      = 100000U; /* Standard Mode 100 kHz */
+  hi2c1.Init.ClockSpeed      = 100000U;
   hi2c1.Init.DutyCycle       = I2C_DUTYCYCLE_2;
   hi2c1.Init.OwnAddress1     = 0U;
   hi2c1.Init.AddressingMode  = I2C_ADDRESSINGMODE_7BIT;
@@ -274,10 +326,10 @@ static HAL_StatusTypeDef MX_SPI1_Init(void)
   hspi1.Init.Mode              = SPI_MODE_MASTER;
   hspi1.Init.Direction         = SPI_DIRECTION_2LINES;
   hspi1.Init.DataSize          = SPI_DATASIZE_8BIT;
-  hspi1.Init.CLKPolarity       = SPI_POLARITY_LOW;       /* Mode 0: CPOL=0 */
-  hspi1.Init.CLKPhase          = SPI_PHASE_1EDGE;        /* Mode 0: CPHA=0 */
-  hspi1.Init.NSS               = SPI_NSS_SOFT;           /* Software CS# on PA4 */
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; /* 72MHz/256 = 281.25 kHz */
+  hspi1.Init.CLKPolarity       = SPI_POLARITY_LOW;
+  hspi1.Init.CLKPhase          = SPI_PHASE_1EDGE;
+  hspi1.Init.NSS               = SPI_NSS_SOFT;
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
   hspi1.Init.FirstBit          = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode            = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation    = SPI_CRCCALCULATION_DISABLE;
@@ -313,7 +365,6 @@ static HAL_StatusTypeDef MX_TIM2_Init(void)
   TIM_OC_InitTypeDef oc   = {0};
   GPIO_InitTypeDef   gpio = {0};
 
-  /* TIM2 clock = 72 MHz; Prescaler = 72-1 -> 1 MHz (1 us/tick); Period = 20000-1 -> 50 Hz */
   htim2.Instance               = TIM2;
   htim2.Init.Prescaler         = 72U - 1U;
   htim2.Init.CounterMode       = TIM_COUNTERMODE_UP;
@@ -327,7 +378,7 @@ static HAL_StatusTypeDef MX_TIM2_Init(void)
   }
 
   oc.OCMode     = TIM_OCMODE_PWM1;
-  oc.Pulse      = 1500U; /* 1.5 ms neutral (90 deg) */
+  oc.Pulse      = 1500U;
   oc.OCPolarity = TIM_OCPOLARITY_HIGH;
   oc.OCFastMode = TIM_OCFAST_DISABLE;
   st = HAL_TIM_PWM_ConfigChannel(&htim2, &oc, TIM_CHANNEL_2);
@@ -336,7 +387,6 @@ static HAL_StatusTypeDef MX_TIM2_Init(void)
     return st;
   }
 
-  /* Post-init PA1 -> TIM2_CH2 (AF Push-Pull) */
   __HAL_RCC_GPIOA_CLK_ENABLE();
   gpio.Pin   = SERVO_PWM_Pin;
   gpio.Mode  = GPIO_MODE_AF_PP;

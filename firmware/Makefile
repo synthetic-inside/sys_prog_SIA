@@ -21,6 +21,9 @@ CMSIS_CORE := Drivers/CMSIS/Core
 
 C_INCLUDES := \
 	-ICore/Inc \
+	-IPlatform/Inc \
+	-IDevices/Inc \
+	-IApp/Inc \
 	-I$(HAL_DIR)/Inc \
 	-I$(HAL_DIR)/Inc/Legacy \
 	-I$(CMSIS_DEV)/Include \
@@ -31,7 +34,16 @@ USER_SOURCES := \
 	Core/Src/stm32f1xx_it.c \
 	Core/Src/stm32f1xx_hal_msp.c \
 	Core/Src/syscalls.c \
-	Core/Src/sysmem.c
+	Core/Src/sysmem.c \
+	Platform/Src/platform_board.c \
+	Devices/Src/mpu6050.c \
+	Devices/Src/ssd1306.c \
+	Devices/Src/sd_spi.c \
+	Devices/Src/servo.c \
+	Devices/Src/light_sensor.c \
+	App/Src/crc32.c \
+	App/Src/incident_logic.c \
+	App/Src/self_test.c
 
 VENDOR_SOURCES := \
 	$(CMSIS_DEV)/Source/Templates/system_stm32f1xx.c \
@@ -65,7 +77,7 @@ ifeq ($(DEBUG), 1)
 COMMON_CFLAGS += -g -gdwarf-2
 endif
 
-USER_CFLAGS   := $(COMMON_CFLAGS) -Wall -Wextra -Wshadow -fstack-usage
+USER_CFLAGS   := $(COMMON_CFLAGS) -Wall -Wextra -Werror -Wshadow -fstack-usage -Wstack-usage=512
 VENDOR_CFLAGS := $(COMMON_CFLAGS) -Wall -Wno-unused-parameter
 
 ASFLAGS := $(MCU) $(OPT) -fdata-sections -ffunction-sections
