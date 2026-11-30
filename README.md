@@ -49,16 +49,19 @@ make build
 
 ## Версії зафіксованих бібліотек
 
-| Бібліотека | Репозиторій | Версія / тег |
-|---|---|---|
-| STM32F1xx HAL Driver | `STMicroelectronics/stm32f1xx-hal-driver` | `v1.1.9` |
-| CMSIS Device F1 | `STMicroelectronics/cmsis-device-f1` | `v4.3.5` |
-| ARM CMSIS Core | `STMicroelectronics/cmsis-core` | `v5.9.0_20220705` |
+| Бібліотека | Репозиторій | Версія / тег | Ліцензія |
+|---|---|---|---|
+| STM32F1xx HAL Driver | `STMicroelectronics/stm32f1xx-hal-driver` | `v1.1.9` | BSD-3-Clause |
+| CMSIS Device F1 | `STMicroelectronics/cmsis-device-f1` | `v4.3.5` | Apache-2.0 |
+| ARM CMSIS Core | `STMicroelectronics/cmsis-core` | `v5.9.0_20220705` | Apache-2.0 |
+| ThrowTheSwitch Unity | `ThrowTheSwitch/Unity` | `v2.6.1` | MIT |
+| FreeRTOS-Kernel | `FreeRTOS/FreeRTOS-Kernel` | `V11.3.3` | MIT |
+| QP/C RTEF | `QuantumLeaps/qpc` | `v8.1.6` | **GPLv3** (для навчального проєкту; комерційна для закритого коду) |
 
 ## Статус лабораторних робіт
 
-- [x] **ЛР1:** Налаштування тулчейну, STM32 HAL bring-up (UART, I²C1 scan, SPI1 probe, ADC1, TIM2 PWM, EXTI12), `PRD.md`, `hardware-components.md`, звіт.
-- [ ] **ЛР2:** Pinout-специфікація, драйвери всіх сенсорів, аналіз у PulseView, шарувата архітектура, хостові тести.
-- [ ] **ЛР3:** Bare metal (super loop), вимірювання DWT / GPIO / стека, сценарії S1–S3, реєстр обмежень.
-- [ ] **ЛР4:** Реалізація на FreeRTOS та кількісне порівняння з ЛР3.
-- [ ] **ЛР5:** Реалізація на QP/C поверх FreeRTOS та фінальне порівняння трьох підходів.
+- [x] **ЛР1 (`tag lab1`):** Налаштування тулчейну, STM32 HAL bring-up, `PRD.md`, `hardware-components.md`, звіт.
+- [x] **ЛР2 (`tag lab2`):** Pinout-специфікація, шарувата архітектура, 5 драйверів, хостові тести Unity + gcov, CI, VCD-аналіз.
+- [x] **ЛР3 (`tag lab3`):** Bare metal (super loop), DWT/GPIO/stack інструментарій, сценарії S1–S3, реєстр 6 обмежень, базова лінія.
+- [x] **ЛР4 (`tag lab4`):** FreeRTOS-Kernel V11.3.3, 5 задач, м’ютекси/черги/stream buffer, TIM4 timebase, порівняння з ЛР3.
+- [x] **ЛР5 (`tag lab5`):** QP/C v8.1.6 поверх FreeRTOS, 6 активних об’єктів (ієрархічна МС `Controller` + AO-власники `Bus`/`Console`/`Logger`), PlantUML-діаграми, фінальне порівняння трьох підходів.
