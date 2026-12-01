@@ -547,16 +547,27 @@ static void handle_cli_cmd(const char *cmd)
   (void)xSemaphoreGive(uartMutex);
 }
 
+static void bench_banner(const char *s)
+{
+  if (xSemaphoreTake(uartMutex, pdMS_TO_TICKS(100U)) == pdTRUE)
+  {
+    printf("%s", s);
+    (void)xSemaphoreGive(uartMutex);
+  }
+}
+
 static void vCmdTask(void *arg)
 {
   (void)arg;
-  char   line[64];
-  size_t len = 0U;
+  char       line[64];
+  size_t     len        = 0U;
+  uint8_t    bench_step = 0U;
+  TickType_t bench_t0   = xTaskGetTickCount();
 
   for (;;)
   {
     uint8_t c = 0U;
-    if (xStreamBufferReceive(sbUartRx, &c, 1U, portMAX_DELAY) == 1U)
+    if (xStreamBufferReceive(sbUartRx, &c, 1U, pdMS_TO_TICKS(250U)) == 1U)
     {
       if (c == '\r' || c == '\n')
       {
@@ -576,6 +587,60 @@ static void vCmdTask(void *arg)
       {
         line[len++] = (char)c;
       }
+    }
+
+    TickType_t elapsed = xTaskGetTickCount() - bench_t0;
+    if (bench_step == 0U && elapsed >= pdMS_TO_TICKS(200U))
+    {
+      bench_banner("=== BENCH S1 (6s) ===\r\n");
+      handle_cli_cmd("SCENARIO S1");
+      bench_t0   = xTaskGetTickCount();
+      bench_step = 1U;
+    }
+    else if (bench_step == 1U && elapsed >= pdMS_TO_TICKS(6000U))
+    {
+      bench_banner("=== S1 RESULTS ===\r\n");
+      handle_cli_cmd("STATS");
+      handle_cli_cmd("MEM");
+      handle_cli_cmd("TASKS");
+      handle_cli_cmd("STACK");
+      bench_banner("=== BENCH S2 (6s) ===\r\n");
+      handle_cli_cmd("SCENARIO S2");
+      bench_t0   = xTaskGetTickCount();
+      bench_step = 2U;
+    }
+    else if (bench_step == 2U && elapsed >= pdMS_TO_TICKS(6000U))
+    {
+      bench_banner("=== S2 RESULTS ===\r\n");
+      handle_cli_cmd("STATUS");
+      handle_cli_cmd("STATS");
+      handle_cli_cmd("FAULT I2C");
+      handle_cli_cmd("LOG");
+      bench_banner("=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===\r\n");
+      handle_cli_cmd("SCENARIO S3");
+      bench_t0   = xTaskGetTickCount();
+      bench_step = 3U;
+    }
+    else if (bench_step == 3U && elapsed >= pdMS_TO_TICKS(12000U))
+    {
+      bench_banner("=== S3 RESULTS ===\r\n");
+      handle_cli_cmd("STATS");
+      handle_cli_cmd("MEM");
+      handle_cli_cmd("TASKS");
+      handle_cli_cmd("STACK");
+      bench_banner("=== BENCH OS_TEST PRIO_INV (4s) ===\r\n");
+      handle_cli_cmd("OS_TEST PRIO_INV");
+      bench_t0   = xTaskGetTickCount();
+      bench_step = 4U;
+    }
+    else if (bench_step == 4U && elapsed >= pdMS_TO_TICKS(4000U))
+    {
+      bench_banner("=== PRIO_INV RESULTS ===\r\n");
+      handle_cli_cmd("STATS");
+      handle_cli_cmd("OS_TEST PRIO_INV");
+      handle_cli_cmd("OS_TEST QFULL");
+      bench_banner("=== BENCH DONE ===\r\n");
+      bench_step = 5U;
     }
   }
 }
