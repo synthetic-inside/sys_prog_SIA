@@ -52,6 +52,7 @@ enum AppSignals {
   LOG_POLL_SIG,                  /* AO_Logger non-blocking chunk/poll QTimeEvt */
 
   DISPLAY_TICK_SIG,              /* AO_Display periodic QTimeEvt */
+  BENCH_TICK_SIG,                /* AO_Console automated S1/S2/S3 benchmark QTimeEvt */
   MAX_SIG
 };
 

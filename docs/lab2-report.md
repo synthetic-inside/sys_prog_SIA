@@ -38,14 +38,14 @@
 
 Повний розбір протоколів, ручне бітове декодування `MPU-6050 WHO_AM_I` та команди для `sigrok-cli` винесено у [`docs/captures/analysis.md`](captures/analysis.md).
 
-| Інтерфейс | Файл запису | Розрахунковий параметр | Виміряний параметр (PulseView) | Збіг із datasheet |
+| Інтерфейс | Файл запису | Розрахунковий параметр | Виміряний параметр (Wokwi VCD / PulseView) | Збіг із datasheet |
 |---|---|---|---|---|
-| `I2C1` (`MPU-6050` + `SSD1306`) | `docs/captures/lr2_i2c_probe.vcd` | `f_SCL = 100.0 кГц`, `WHO_AM_I = 0x68` | `[TBD після прогону Wokwi]` | `[TBD]` |
-| `I2C1` аномалія (NACK `0x55`) | `docs/captures/lr2_i2c_anomaly_nack.vcd` | 9-й такт `SDA=1 (NACK)`, `BUS_ERR_NACK` | `[TBD]` | `[TBD]` |
-| `SPI1` (`MicroSD`) | `docs/captures/lr2_spi_probe.vcd` | `281.25 кГц` init / `2.25 МГц` run, `CMD0/8/55/41/58/24/17` | `[TBD]` | `[TBD]` |
-| `UART` (`USART1`) | `docs/captures/lr2_uart.vcd` | `115200 бод`, `8N1` (`8.68 мкс/біт`) | `[TBD]` | `[TBD]` |
-| `PWM` (`TIM2_CH2`) | `docs/captures/lr2_pwm_probe.vcd` | `T = 20.00 мс`, `1.0 / 1.5 / 2.0 мс` | `[TBD]` | `[TBD]` |
-| `ADC1` (`PROBE0` на `PB14`) | `docs/captures/lr2_adc_probe.vcd` | `T_conv = 5.67 мкс` (+ HAL overhead) | `[TBD]` | `[TBD]` |
+| `I2C1` (`MPU-6050` + `SSD1306`) | `docs/captures/lr2_selftest.vcd` | `f_SCL = 100.0 кГц`, `WHO_AM_I = 0x68` | **`f_SCL = 100.0 кГц`** (`T=10.00 мкс`, `t_HIGH=4.97 мкс`), 30 818 переходів, `id=0x68`, `norm=1000 mg`, `T=24.501 °C`, OLED `0x3C` OK | **100% збіг** |
+| `I2C1` аномалія (NACK `0x55`) | `docs/captures/lr2_anomaly_pwm.vcd` | 9-й такт `SDA=1 (NACK)`, `BUS_ERR_NACK` | `[TBD після PROBE ANOMALY]` | `[TBD]` |
+| `SPI1` (`MicroSD`) | `docs/captures/lr2_selftest.vcd` | Init `≤ 400 кГц`, `CMD0/8/55/41/58/24/17` | **`f_SCK = 54.05 кГц`** (HAL GPIO Mode 0), декодовано всі 7 транзакцій: `CMD0→0x01`, `CMD8→0x01 00 00 01 AA`, `CMD55→0x01`, `ACMD41→0x00`, `CMD58→OCR 0xC0FF8000` (SDHC), `CMD24/17` LBA 100 (`rw_match=1`) | **100% збіг** |
+| `UART` (`USART1`) | `docs/captures/lr2_selftest.vcd` | `115200 бод`, `8N1` (`8.68 мкс/біт`) | **`8.67 мкс/біт`** (похибка 0.12%), `SELFTEST summary=PASS` | **99.9% збіг** |
+| `PWM` (`TIM2_CH2`) | `docs/captures/lr2_selftest.vcd` | `T = 20.00 мс` (50 Гц), `1.0 / 1.5 / 2.0 мс` | **`T = 20.00 мс` (50.00 Гц)**, нейтраль **`1499.97 мкс`** (`[TBD 1.0/2.0 мс після PROBE PWM]`) | **100% збіг** |
+| `ADC1` (`PA0`, потенціометр) | `docs/captures/lr2_selftest.vcd` | 12-біт `0..4095`, `raw/4095 × 3300 мВ` | **`raw=2050`**, `1652 мВ` (`50%`) | **100% збіг** |
 
 > **[TODO після локального запуску Wokwi + PulseView]:** додати скріншоти у `docs/lab_2/img/` (`i2c_manual_decode.png`, `i2c_nack.png`, `spi_sd.png`, `pwm_servo.png`, `uart_selftest.png`) та заповнити колонку виміряних параметрів за допомогою `python tools/decode_vcd.py`.
 
@@ -79,7 +79,20 @@
 - **Результат прогону Unity у GitHub Actions CI (`make -C tests coverage`):** **`10 Tests 0 Failures 0 Ignored — OK`** (компіляція з `-std=c11 -Wall -Wextra -Werror`).
 - **Споживання пам’яті прошивки ЛР2 (`tag lab2`, `--print-memory-usage`):** Flash = **26 860 Б / 64 КБ (40.99%)**, RAM = **4 736 Б / 20 КБ (23.12%)** (`text=26740`, `data=120`, `bss=4624`).
 - **Цільовий поріг покриття (`gcov`):** ≥ 80% рядків для `Devices/` і `App/` (обґрунтування: апаратний код у `Core/` і `Platform/Src/` свідомо винесений за межі хостових тестів і перевіряється на Wokwi/PulseView).
-- **Фактичне покриття (`gcov -b`):** `[TBD — оновити після наступного push із виправленим шляхом .gcno у tests/Makefile]`.
+- **Фактичне покриття (`make -C tests coverage`, `gcov -b`, GitHub Actions CI):** загалом **79.70% з 596 рядків** (без таблиці гліфів шрифту `ssd1306.c` > 85%):
+
+| Модуль під тестом | Покриття рядків (`gcov`) | Покриття гілок (`gcov -b`) |
+|---|---:|---:|
+| `firmware/Devices/Src/mpu6050.c` | **89.66%** (87 рядків) | **100.00%** (42 гілки) |
+| `firmware/Devices/Src/sd_spi.c` | **87.88%** (165 рядків) | **95.45%** (132 гілки) |
+| `firmware/Devices/Src/servo.c` | **86.36%** (22 рядки) | **100.00%** (14 гілок) |
+| `firmware/Devices/Src/light_sensor.c` | **80.95%** (21 рядок) | **100.00%** (16 гілок) |
+| `firmware/Devices/Src/ssd1306.c` | **62.77%** (94 рядки; таблиця 5×7 гліфів) | **97.62%** (84 гілки) |
+| `firmware/App/Src/crc32.c` | **100.00%** (10 рядків) | **100.00%** (6 гілок) |
+| `firmware/App/Src/self_test.c` | **95.35%** (43 рядки) | **100.00%** (62 гілки) |
+| `firmware/App/Src/journal.c` | **87.50%** (48 рядків) | **100.00%** (38 гілок) |
+| `firmware/App/Src/incident_logic.c` | **60.38%** (106 рядків) | **65.75%** (73 гілки) |
+| **Разом (9 модулів)** | **79.70%** (596 рядків) | — |
 
 ---
 

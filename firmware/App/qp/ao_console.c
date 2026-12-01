@@ -4,7 +4,9 @@
 Q_DEFINE_THIS_MODULE("ao_console")
 
 typedef struct {
-  QActive super;
+  QActive  super;
+  QTimeEvt bench_te;
+  uint8_t  bench_step;
 } ConsoleAo;
 
 static ConsoleAo l_console;
@@ -23,6 +25,8 @@ static QState Console_active(ConsoleAo * const me, QEvt const * const e);
 void Console_ctor(void)
 {
   QActive_ctor(&l_console.super, Q_STATE_CAST(&Console_initial));
+  QTimeEvt_ctorX(&l_console.bench_te, &l_console.super, BENCH_TICK_SIG, 0U);
+  l_console.bench_step = 0U;
 }
 
 void Console_post_reply(QActive * const sender, const char *text)
@@ -136,6 +140,60 @@ static QState Console_active(ConsoleAo * const me, QEvt const * const e)
   Q_REQUIRE(e != (QEvt const *)0);
   switch (e->sig)
   {
+    case Q_ENTRY_SIG:
+      me->bench_step = 0U;
+      QTimeEvt_armX(&me->bench_te, MS(200U), 0U);
+      return Q_HANDLED();
+    case BENCH_TICK_SIG:
+      if (me->bench_step == 0U)
+      {
+        BSP_uart_print("=== BENCH S1 (6s) ===\r\n");
+        console_dispatch_line(me, "SCENARIO S1");
+        me->bench_step = 1U;
+        QTimeEvt_armX(&me->bench_te, MS(6000U), 0U);
+      }
+      else if (me->bench_step == 1U)
+      {
+        BSP_uart_print("=== S1 RESULTS ===\r\n");
+        console_dispatch_line(me, "STATS");
+        console_dispatch_line(me, "MEM");
+        console_dispatch_line(me, "TASKS");
+        console_dispatch_line(me, "STACK");
+        console_dispatch_line(me, "QSTAT");
+        BSP_uart_print("=== BENCH S2 (6s) ===\r\n");
+        console_dispatch_line(me, "SCENARIO S2");
+        me->bench_step = 2U;
+        QTimeEvt_armX(&me->bench_te, MS(6000U), 0U);
+      }
+      else if (me->bench_step == 2U)
+      {
+        BSP_uart_print("=== S2 RESULTS ===\r\n");
+        console_dispatch_line(me, "STATUS");
+        console_dispatch_line(me, "STATS");
+        console_dispatch_line(me, "FAULT I2C");
+        console_dispatch_line(me, "LOG");
+        me->bench_step = 3U;
+        QTimeEvt_armX(&me->bench_te, MS(1000U), 0U);
+      }
+      else if (me->bench_step == 3U)
+      {
+        BSP_uart_print("=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===\r\n");
+        console_dispatch_line(me, "SCENARIO S3");
+        me->bench_step = 4U;
+        QTimeEvt_armX(&me->bench_te, MS(12000U), 0U);
+      }
+      else if (me->bench_step == 4U)
+      {
+        BSP_uart_print("=== S3 RESULTS ===\r\n");
+        console_dispatch_line(me, "STATS");
+        console_dispatch_line(me, "MEM");
+        console_dispatch_line(me, "TASKS");
+        console_dispatch_line(me, "STACK");
+        console_dispatch_line(me, "QSTAT");
+        BSP_uart_print("=== BENCH DONE ===\r\n");
+        me->bench_step = 5U;
+      }
+      return Q_HANDLED();
     case LINE_SIG:
       console_dispatch_line(me, Q_EVT_CAST(TextEvt)->text);
       return Q_HANDLED();
