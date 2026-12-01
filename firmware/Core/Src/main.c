@@ -364,11 +364,13 @@ int main(void)
          (unsigned long)boot_us, ok ? "PASS" : "FAIL");
 
   platform_led_set(PLATFORM_LED_ARM, ok);
-  reset_all_stats();
+  printf("=== BENCH S1 (6s) ===\r\n");
+  handle_cli_cmd("SCENARIO S1");
 
   uint32_t next_imu   = perf_now();
   uint32_t next_light = perf_now();
   uint32_t next_oled  = perf_now();
+  uint32_t bench_sec  = 0U;
   char     cli_buf[64];
   size_t   cli_len    = 0U;
   g_window_start      = perf_now();
@@ -395,6 +397,33 @@ int main(void)
       g_busy_cycles   = 0U;
       g_window_start  = perf_now();
       platform_led_toggle(PLATFORM_LED_HEARTBEAT);
+
+      bench_sec++;
+      if (bench_sec == 6U)
+      {
+        printf("=== S1 RESULTS ===\r\n");
+        handle_cli_cmd("STATS");
+        handle_cli_cmd("MEM");
+        printf("=== BENCH S2 (6s) ===\r\n");
+        handle_cli_cmd("SCENARIO S2");
+      }
+      else if (bench_sec == 12U)
+      {
+        printf("=== S2 RESULTS ===\r\n");
+        handle_cli_cmd("STATUS");
+        handle_cli_cmd("STATS");
+        handle_cli_cmd("FAULT I2C");
+        handle_cli_cmd("LOG");
+        printf("=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===\r\n");
+        handle_cli_cmd("SCENARIO S3");
+      }
+      else if (bench_sec == 24U)
+      {
+        printf("=== S3 RESULTS ===\r\n");
+        handle_cli_cmd("STATS");
+        handle_cli_cmd("MEM");
+        printf("=== BENCH DONE ===\r\n");
+      }
     }
   }
 }
