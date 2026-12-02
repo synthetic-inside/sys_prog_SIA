@@ -74,7 +74,9 @@ extern void rtos_assert_failed(const char *file, int line);
 /* ARM_CM0 port exports SVC_Handler, PendSV_Handler, SysTick_Handler directly */
 
 /* Trace macros for AO preemption chronology & queue peak usage (LR5 §8.2 & §8.4) */
+extern void rtos_request_yield_from_isr(void);
 #define traceTASK_SWITCHED_IN()       rtos_trace_switch_in((uint32_t)(pxCurrentTCB->uxPriority))
 #define traceQUEUE_RECEIVE(pxQueue)   rtos_trace_queue_rx((pxQueue), (uint32_t)((pxQueue)->uxMessagesWaiting))
+#define traceISR_EXIT_TO_SCHEDULER()  rtos_request_yield_from_isr()
 
 #endif /* FREERTOS_CONFIG_H */

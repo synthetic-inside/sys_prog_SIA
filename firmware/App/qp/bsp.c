@@ -92,6 +92,11 @@ void rtos_trace_queue_rx(void const * const q, uint32_t waiting)
 /* ---- QP/C required callbacks ---- */
 void QF_onStartup(void)
 {
+  /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi */
+  EXTI->IMR |= EXTI_IMR_MR0;
+  HAL_NVIC_SetPriority(EXTI0_IRQn, configLIBRARY_LOWEST_INTERRUPT_PRIORITY, 0);
+  HAL_NVIC_EnableIRQ(EXTI0_IRQn);
+
   __HAL_UART_ENABLE_IT(&huart1, UART_IT_RXNE);
   HAL_NVIC_SetPriority(USART1_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(USART1_IRQn);
