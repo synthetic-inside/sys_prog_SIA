@@ -11,16 +11,39 @@ void UsageFault_Handler(void){ while (1) {} }
 void DebugMon_Handler(void) {}
 
 /* PendSV_Handler and SysTick_Handler are provided by FreeRTOS ARM_CM0 port.
- * With configENABLE_MPU=0, SVC is only used once by vStartFirstTask(); branch
- * directly to vRestoreContextOfFirstTask() so Wokwi's stacked SVC PC offset
- * never trips vPortSVCHandler_C's ucSVCNumber check (port.c:903). */
-extern void vRestoreContextOfFirstTask(void);
-void __attribute__((naked)) __wrap_vPortSVCHandler_C(void);
-void __attribute__((naked)) __wrap_vPortSVCHandler_C(void)
+ * Start the first task directly in privileged Thread mode using PSP via
+ * --wrap=vStartFirstTask, avoiding Wokwi's deferred SVC dispatch quirk. */
+void __attribute__((naked)) __wrap_vStartFirstTask(void);
+void __attribute__((naked)) __wrap_vStartFirstTask(void)
 {
   __asm volatile (
-    " ldr r0, =vRestoreContextOfFirstTask \n"
-    " bx r0 \n"
+    " .syntax unified          \n"
+    " .extern pxCurrentTCB     \n"
+    " ldr   r2, =pxCurrentTCB  \n"
+    " ldr   r1, [r2]           \n"
+    " ldr   r0, [r1]           \n"
+    " adds  r0, #4             \n"
+    " ldmia r0!, {r4-r7}       \n"
+    " ldmia r0!, {r2-r3}       \n"
+    " mov   r8, r2             \n"
+    " mov   r9, r3             \n"
+    " ldmia r0!, {r2-r3}       \n"
+    " mov   r10, r2            \n"
+    " mov   r11, r3            \n"
+    " mov   r1, r0             \n"
+    " adds  r1, #32            \n"
+    " msr   psp, r1            \n"
+    " movs  r1, #2             \n"
+    " msr   CONTROL, r1        \n"
+    " isb                      \n"
+    " ldr   r1, [r0, #20]      \n"
+    " mov   lr, r1             \n"
+    " ldr   r1, [r0, #24]      \n"
+    " orrs  r1, r1, #1         \n"
+    " ldr   r0, [r0, #0]       \n"
+    " cpsie i                  \n"
+    " bx    r1                 \n"
+    " .ltorg                   \n"
   );
 }
 

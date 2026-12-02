@@ -118,7 +118,7 @@ ASFLAGS := $(MCU) $(OPT) -fdata-sections -ffunction-sections
 LDSCRIPT := STM32F103C8Tx_FLASH.ld
 LIBS     := -lc -lm -lnosys
 LDFLAGS  := $(MCU) --specs=nano.specs -T$(LDSCRIPT) $(LIBS) \
-	-Wl,--wrap=vPortSVCHandler_C \
+	-Wl,--wrap=vStartFirstTask \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref \
 	-Wl,--gc-sections \
 	-Wl,--print-memory-usage
