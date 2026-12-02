@@ -29,7 +29,7 @@ C_INCLUDES := \
 	-IDevices/Inc \
 	-IApp/Inc \
 	-I$(RTOS_DIR)/include \
-	-I$(RTOS_DIR)/portable/GCC/ARM_CM3 \
+	-I$(RTOS_DIR)/portable/GCC/ARM_CM0 \
 	-I$(HAL_DIR)/Inc \
 	-I$(HAL_DIR)/Inc/Legacy \
 	-I$(CMSIS_DEV)/Include \
@@ -60,7 +60,8 @@ VENDOR_SOURCES := \
 	$(RTOS_DIR)/queue.c \
 	$(RTOS_DIR)/list.c \
 	$(RTOS_DIR)/stream_buffer.c \
-	$(RTOS_DIR)/portable/GCC/ARM_CM3/port.c \
+	$(RTOS_DIR)/portable/GCC/ARM_CM0/port.c \
+	$(RTOS_DIR)/portable/GCC/ARM_CM0/portasm.c \
 	$(RTOS_DIR)/portable/MemMang/heap_4.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal.c \
 	$(HAL_DIR)/Src/stm32f1xx_hal_adc.c \
