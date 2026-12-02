@@ -7,6 +7,8 @@ extern void app_uart_rx_isr(uint8_t byte);
 
 volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
+volatile uint32_t g_use_psp        = 0U;
+volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
 
 static void fault_puts(const char *s)
 {
@@ -26,8 +28,9 @@ void BusFault_Handler(void) { fault_puts("\r\nFAULT BUS\r\n"); }
 void UsageFault_Handler(void){ fault_puts("\r\nFAULT USAGE\r\n"); }
 void DebugMon_Handler(void) {}
 
-/* Start the first task directly in privileged Thread mode using PSP via
- * --wrap=vStartFirstTask, avoiding Wokwi's deferred SVC dispatch quirk. */
+/* Start the first task directly in privileged Thread mode via
+ * --wrap=vStartFirstTask. Auto-detects whether CONTROL.SPSEL (PSP) is
+ * implemented (real STM32F103) or ignored (Wokwi single-SP Cortex-M3). */
 void __attribute__((naked)) __wrap_vStartFirstTask(void);
 void __attribute__((naked)) __wrap_vStartFirstTask(void)
 {
@@ -35,6 +38,7 @@ void __attribute__((naked)) __wrap_vStartFirstTask(void)
     " .syntax unified            \n"
     " .extern pxCurrentTCB       \n"
     " .extern g_sched_started    \n"
+    " .extern g_use_psp          \n"
     " ldr   r0, =g_sched_started \n"
     " movs  r1, #1               \n"
     " str   r1, [r0]             \n"
@@ -52,9 +56,21 @@ void __attribute__((naked)) __wrap_vStartFirstTask(void)
     " mov   r1, r0               \n"
     " adds  r1, #32              \n"
     " msr   psp, r1              \n"
-    " movs  r1, #2               \n"
-    " msr   CONTROL, r1          \n"
+    " movs  r2, #2               \n"
+    " msr   CONTROL, r2          \n"
     " isb                        \n"
+    " mrs   r2, CONTROL          \n"
+    " movs  r3, #2               \n"
+    " tst   r2, r3               \n"
+    " bne   1f                   \n"
+    " mov   sp, r1               \n"
+    " movs  r2, #0               \n"
+    " b     2f                   \n"
+    "1:                          \n"
+    " movs  r2, #1               \n"
+    "2:                          \n"
+    " ldr   r3, =g_use_psp       \n"
+    " str   r2, [r3]             \n"
     " ldr   r1, [r0, #20]        \n"
     " mov   lr, r1               \n"
     " ldr   r1, [r0, #24]        \n"
@@ -66,9 +82,93 @@ void __attribute__((naked)) __wrap_vStartFirstTask(void)
   );
 }
 
+/* Dual-mode context switch (PSP on real Cortex-M3, single-SP MSP on Wokwi). */
+void __attribute__((naked)) rtos_pendsv_switch(void);
+void __attribute__((naked)) rtos_pendsv_switch(void)
+{
+  __asm volatile (
+    " .syntax unified            \n"
+    " .extern pxCurrentTCB       \n"
+    " .extern vTaskSwitchContext \n"
+    " .extern g_use_psp          \n"
+    " .extern g_systick_lr       \n"
+    " cpsid i                    \n"
+    " ldr   r0, =g_systick_lr    \n"
+    " mov   r1, lr               \n"
+    " str   r1, [r0]             \n"
+    " ldr   r2, =g_use_psp       \n"
+    " ldr   r2, [r2]             \n"
+    " cmp   r2, #0               \n"
+    " bne   1f                   \n"
+    /* --- MSP / single-SP path (Wokwi STM32F103) --- */
+    " mov   r0, sp               \n"
+    " subs  r0, r0, #36          \n"
+    " mov   sp, r0               \n"
+    " ldr   r2, =pxCurrentTCB    \n"
+    " ldr   r1, [r2]             \n"
+    " str   r0, [r1]             \n"
+    " mov   r3, lr               \n"
+    " stmia r0!, {r3-r7}         \n"
+    " mov   r4, r8               \n"
+    " mov   r5, r9               \n"
+    " mov   r6, r10              \n"
+    " mov   r7, r11              \n"
+    " stmia r0!, {r4-r7}         \n"
+    " bl    vTaskSwitchContext   \n"
+    " ldr   r2, =pxCurrentTCB    \n"
+    " ldr   r1, [r2]             \n"
+    " ldr   r0, [r1]             \n"
+    " adds  r0, r0, #20          \n"
+    " ldmia r0!, {r4-r7}         \n"
+    " mov   r8, r4               \n"
+    " mov   r9, r5               \n"
+    " mov   r10, r6              \n"
+    " mov   r11, r7              \n"
+    " mov   sp, r0               \n"
+    " subs  r0, r0, #36          \n"
+    " ldmia r0!, {r3-r7}         \n"
+    " ldr   r0, =g_systick_lr    \n"
+    " ldr   r3, [r0]             \n"
+    " cpsie i                    \n"
+    " bx    r3                   \n"
+    /* --- PSP path (real Cortex-M3 hardware) --- */
+    "1:                          \n"
+    " mrs   r0, psp              \n"
+    " ldr   r2, =pxCurrentTCB    \n"
+    " ldr   r1, [r2]             \n"
+    " subs  r0, r0, #36          \n"
+    " str   r0, [r1]             \n"
+    " mov   r3, lr               \n"
+    " stmia r0!, {r3-r7}         \n"
+    " mov   r4, r8               \n"
+    " mov   r5, r9               \n"
+    " mov   r6, r10              \n"
+    " mov   r7, r11              \n"
+    " stmia r0!, {r4-r7}         \n"
+    " bl    vTaskSwitchContext   \n"
+    " ldr   r2, =pxCurrentTCB    \n"
+    " ldr   r1, [r2]             \n"
+    " ldr   r0, [r1]             \n"
+    " adds  r0, r0, #20          \n"
+    " ldmia r0!, {r4-r7}         \n"
+    " mov   r8, r4               \n"
+    " mov   r9, r5               \n"
+    " mov   r10, r6              \n"
+    " mov   r11, r7              \n"
+    " msr   psp, r0              \n"
+    " subs  r0, r0, #36          \n"
+    " ldmia r0!, {r3-r7}         \n"
+    " ldr   r0, =g_systick_lr    \n"
+    " ldr   r3, [r0]             \n"
+    " cpsie i                    \n"
+    " bx    r3                   \n"
+    " .ltorg                     \n"
+  );
+}
+
 /* Wokwi STM32F103 does not trigger PendSV on SCB->ICSR PENDSVSET.
  * Bridge yields through EXTI0 (immediate if software-triggerable) with
- * guaranteed fallback inside SysTick_Handler -> PendSV_Handler tail-chain. */
+ * guaranteed fallback inside SysTick_Handler -> rtos_pendsv_switch tail-chain. */
 void rtos_request_yield_from_isr(void)
 {
   g_pendsv_pending = 1U;
@@ -121,7 +221,7 @@ uint32_t rtos_systick_step(uint32_t exc_return)
     g_pendsv_pending = 1U;
   }
   uint32_t need_switch = 0U;
-  if (((exc_return & 4U) != 0U) && (g_pendsv_pending != 0U))
+  if ((exc_return != 0xFFFFFFF1UL) && (g_pendsv_pending != 0U))
   {
     g_pendsv_pending = 0U;
     need_switch      = 1U;
@@ -134,21 +234,21 @@ void __attribute__((naked)) SysTick_Handler(void);
 void __attribute__((naked)) SysTick_Handler(void)
 {
   __asm volatile (
-    " .syntax unified           \n"
-    " .extern rtos_systick_step \n"
-    " .extern PendSV_Handler    \n"
-    " mov  r0, lr               \n"
-    " push {r0, lr}             \n"
-    " bl   rtos_systick_step    \n"
-    " pop  {r1, r2}             \n"
-    " mov  lr, r2               \n"
-    " cmp  r0, #0               \n"
-    " bne  1f                   \n"
-    " bx   lr                   \n"
-    "1:                         \n"
-    " ldr  r0, =PendSV_Handler  \n"
-    " bx   r0                   \n"
-    " .ltorg                    \n"
+    " .syntax unified            \n"
+    " .extern rtos_systick_step  \n"
+    " .extern rtos_pendsv_switch \n"
+    " mov  r0, lr                \n"
+    " push {r0, lr}              \n"
+    " bl   rtos_systick_step     \n"
+    " pop  {r1, r2}              \n"
+    " mov  lr, r2                \n"
+    " cmp  r0, #0                \n"
+    " bne  1f                    \n"
+    " bx   lr                    \n"
+    "1:                          \n"
+    " ldr  r0, =rtos_pendsv_switch \n"
+    " bx   r0                    \n"
+    " .ltorg                     \n"
   );
 }
 
@@ -157,7 +257,7 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
 {
   __asm volatile (
     " .syntax unified            \n"
-    " .extern PendSV_Handler     \n"
+    " .extern rtos_pendsv_switch \n"
     " .extern g_pendsv_pending   \n"
     " ldr  r0, =0x40010414       \n" /* EXTI->PR */
     " movs r1, #1                \n"
@@ -166,8 +266,8 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
     " movs r1, #64               \n" /* 1 << EXTI0_IRQn (IRQ #6) */
     " str  r1, [r0]              \n"
     " mov  r1, lr                \n"
-    " movs r0, #4                \n"
-    " tst  r1, r0                \n"
+    " ldr  r0, =0xFFFFFFF1       \n"
+    " cmp  r1, r0                \n"
     " beq  1f                    \n"
     " cpsid i                    \n"
     " ldr  r0, =g_pendsv_pending \n"
@@ -177,7 +277,7 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
     " movs r1, #0                \n"
     " str  r1, [r0]              \n"
     " cpsie i                    \n"
-    " ldr  r0, =PendSV_Handler   \n"
+    " ldr  r0, =rtos_pendsv_switch \n"
     " bx   r0                    \n"
     "2:                          \n"
     " cpsie i                    \n"
