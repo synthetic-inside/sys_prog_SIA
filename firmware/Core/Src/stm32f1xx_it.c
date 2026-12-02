@@ -15,8 +15,8 @@ void DebugMon_Handler(void) {}
  * directly to vRestoreContextOfFirstTask() so Wokwi's stacked SVC PC offset
  * never trips vPortSVCHandler_C's ucSVCNumber check (port.c:903). */
 extern void vRestoreContextOfFirstTask(void);
-void __attribute__((naked)) __wrap_SVC_Handler(void);
-void __attribute__((naked)) __wrap_SVC_Handler(void)
+void __attribute__((naked)) __wrap_vPortSVCHandler_C(void);
+void __attribute__((naked)) __wrap_vPortSVCHandler_C(void)
 {
   __asm volatile (
     " ldr r0, =vRestoreContextOfFirstTask \n"
