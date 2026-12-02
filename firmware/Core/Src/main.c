@@ -752,6 +752,11 @@ int main(void)
   configASSERT(xTaskCreate(vLoggerTask, "logger", 256U, NULL, 2U, NULL)        == pdPASS);
   configASSERT(xTaskCreate(vOledTask,   "oled",   256U, NULL, 1U, NULL)        == pdPASS);
 
+  /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi */
+  EXTI->IMR |= EXTI_IMR_MR0;
+  HAL_NVIC_SetPriority(EXTI0_IRQn, configLIBRARY_LOWEST_INTERRUPT_PRIORITY, 0);
+  HAL_NVIC_EnableIRQ(EXTI0_IRQn);
+
   vTaskStartScheduler();
   for (;;) {}
 }

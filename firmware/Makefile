@@ -94,7 +94,7 @@ COMMON_CFLAGS += -g -gdwarf-2
 endif
 
 USER_CFLAGS   := $(COMMON_CFLAGS) -Wall -Wextra -Werror -Wshadow -fstack-usage -Wstack-usage=512
-VENDOR_CFLAGS := $(COMMON_CFLAGS) -Wall -Wno-unused-parameter
+VENDOR_CFLAGS := $(COMMON_CFLAGS) -Wall -Wno-unused-parameter -DSysTick_Handler=vPortUnusedSysTickHandler
 
 ASFLAGS := $(MCU) $(OPT) -fdata-sections -ffunction-sections
 
@@ -102,6 +102,8 @@ LDSCRIPT := STM32F103C8Tx_FLASH.ld
 LIBS     := -lc -lm -lnosys
 LDFLAGS  := $(MCU) --specs=nano.specs -T$(LDSCRIPT) $(LIBS) \
 	-Wl,--wrap=vStartFirstTask \
+	-Wl,--wrap=vPortYield \
+	-Wl,--wrap=vPortExitCritical \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref \
 	-Wl,--gc-sections \
 	-Wl,--print-memory-usage
