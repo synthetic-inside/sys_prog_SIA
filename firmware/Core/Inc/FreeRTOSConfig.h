@@ -9,9 +9,10 @@ extern uint32_t perf_now(void);
 extern void     rtos_trace_switch_in(uint32_t prio);
 extern void     rtos_trace_queue_rx(void const *q, uint32_t waiting);
 
-/* Core scheduling configuration (identical to LR4) */
+/* Core scheduling configuration (PRIMASK-based ARM_CM0 port for Wokwi NVIC/BASEPRI compatibility) */
 #define configUSE_PREEMPTION                     1
-#define configUSE_PORT_OPTIMISED_TASK_SELECTION  1
+#define configUSE_PORT_OPTIMISED_TASK_SELECTION  0
+#define configENABLE_MPU                         0
 #define configUSE_TICKLESS_IDLE                  0
 #define configCPU_CLOCK_HZ                       (SystemCoreClock)
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
@@ -69,9 +70,7 @@ extern void     rtos_trace_queue_rx(void const *q, uint32_t waiting);
 extern void rtos_assert_failed(const char *file, int line);
 #define configASSERT(x) do { if ((x) == 0) { rtos_assert_failed(__FILE__, __LINE__); } } while (0)
 
-#define vPortSVCHandler     SVC_Handler
-#define xPortPendSVHandler  PendSV_Handler
-#define xPortSysTickHandler SysTick_Handler
+/* ARM_CM0 port exports SVC_Handler, PendSV_Handler, SysTick_Handler directly */
 
 /* Trace macros for AO preemption chronology & queue peak usage (LR5 §8.2 & §8.4) */
 #define traceTASK_SWITCHED_IN()       rtos_trace_switch_in((uint32_t)(pxCurrentTCB->uxPriority))
