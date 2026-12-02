@@ -13,6 +13,7 @@ extern void     rtos_trace_queue_rx(void const *q, uint32_t waiting);
 #define configUSE_PREEMPTION                     1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION  0
 #define configENABLE_MPU                         0
+#define configCHECK_HANDLER_INSTALLATION         0
 #define configUSE_TICKLESS_IDLE                  0
 #define configCPU_CLOCK_HZ                       (SystemCoreClock)
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
