@@ -3,11 +3,22 @@
 
 extern void app_uart_rx_isr(uint8_t byte);
 
-void NMI_Handler(void)      { while (1) {} }
-void HardFault_Handler(void){ while (1) {} }
-void MemManage_Handler(void){ while (1) {} }
-void BusFault_Handler(void) { while (1) {} }
-void UsageFault_Handler(void){ while (1) {} }
+static void fault_puts(const char *s)
+{
+  SysTick->CTRL = 0U;
+  while (*s != '\0')
+  {
+    while ((USART1->SR & USART_SR_TXE) == 0U) {}
+    USART1->DR = (uint8_t)(*s++);
+  }
+  for (;;) {}
+}
+
+void NMI_Handler(void)      { fault_puts("\r\nFAULT NMI\r\n"); }
+void HardFault_Handler(void){ fault_puts("\r\nFAULT HARD\r\n"); }
+void MemManage_Handler(void){ fault_puts("\r\nFAULT MEM\r\n"); }
+void BusFault_Handler(void) { fault_puts("\r\nFAULT BUS\r\n"); }
+void UsageFault_Handler(void){ fault_puts("\r\nFAULT USAGE\r\n"); }
 void DebugMon_Handler(void) {}
 
 /* PendSV_Handler and SysTick_Handler are provided by FreeRTOS ARM_CM0 port.

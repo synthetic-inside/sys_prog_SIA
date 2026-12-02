@@ -95,17 +95,43 @@ void rtos_trace_switch_in(uint32_t prio)
   if ((prio & 4U) != 0U) { PROBE2_ON(); } else { PROBE2_OFF(); }
 }
 
+static void raw_uart_puts(const char *s)
+{
+  while (*s != '\0')
+  {
+    while ((USART1->SR & USART_SR_TXE) == 0U) {}
+    USART1->DR = (uint8_t)(*s++);
+  }
+}
+
 void rtos_assert_failed(const char *file, int line)
 {
-  /* Wokwi STM32F103 NVIC IP[] byte readback returns 0x00, tripping port.c
-   * priority-bit probe assertions (335/339/803/819); keep all other asserts fatal. */
-  if (file != NULL && strstr(file, "port.c") != NULL &&
-      (line == 335 || line == 339 || line == 803 || line == 819))
+  SysTick->CTRL = 0U;
+  __disable_irq();
+  raw_uart_puts("\r\nASSERT ");
+  char num[12];
+  int i = 0;
+  int v = line;
+  if (v <= 0)
   {
-    return;
+    num[i++] = '0';
   }
-  taskDISABLE_INTERRUPTS();
-  printf("FATAL configASSERT %s:%d\r\n", file, line);
+  else
+  {
+    while (v > 0 && i < 10)
+    {
+      num[i++] = (char)('0' + (v % 10));
+      v /= 10;
+    }
+  }
+  while (i > 0)
+  {
+    while ((USART1->SR & USART_SR_TXE) == 0U) {}
+    USART1->DR = (uint8_t)num[--i];
+  }
+  raw_uart_puts(" ");
+  raw_uart_puts(file ? file : "?");
+  raw_uart_puts("\r\n");
   for (;;) {}
 }
 
