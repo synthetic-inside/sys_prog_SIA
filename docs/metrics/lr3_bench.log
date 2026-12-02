@@ -1,0 +1,59 @@
+BOOT app=incident_recorder arch=superloop lab=LR3 git=19f4402 sysclk=72000000 boot_us=382971 selftest=PASS
+=== BENCH S1 (6s) ===
+OK SCENARIO=S1
+=== S1 RESULTS ===
+STAT name=imu n=300 min_us=19963 avg_us=19970 max_us=19972
+STAT name=light n=60 min_us=177 avg_us=177 max_us=179
+STAT name=oled n=0 min_us=0 avg_us=0 max_us=0
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cli n=0 min_us=0 avg_us=0 max_us=0
+STAT name=loop n=300 min_us=19995 avg_us=20037 max_us=20189
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+JITTER task=imu n=299 min_us=10004 max_us=10198 missed=299
+UART overrun=0
+LOAD pct=99
+STACK used=752 reserved=2048
+HEAP arena=436 used=436 free=0
+=== BENCH S2 (6s) ===
+OK SCENARIO=S2
+=== S2 RESULTS ===
+STATUS mode=CARGO seal=UNLOCKED inc=0 norm_mg=1000 light=2050 sc=S2
+STAT name=imu n=276 min_us=19957 avg_us=19969 max_us=19972
+STAT name=light n=60 min_us=177 avg_us=178 max_us=179
+STAT name=oled n=12 min_us=42244 avg_us=42273 max_us=42282
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cli n=0 min_us=0 avg_us=0 max_us=0
+STAT name=loop n=276 min_us=19999 avg_us=21881 max_us=62477
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+JITTER task=imu n=275 min_us=10008 max_us=52486 missed=275
+UART overrun=0
+LOAD pct=99
+FAULT iface=I2C st=-1 block_us=151
+LOG valid=0 crc_err=0 head=0
+=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===
+OK SCENARIO=S3
+EVT t_us=18887283 name=btn_react lat_us=219472
+EVT t_us=19284987 name=btn_react lat_us=250408
+EVT t_us=19682809 name=btn_react lat_us=214778
+EVT t_us=20080309 name=btn_react lat_us=212760
+EVT t_us=20478034 name=btn_react lat_us=277012
+EVT t_us=20875146 name=btn_react lat_us=340447
+EVT t_us=21272586 name=btn_react lat_us=271657
+EVT t_us=21670279 name=btn_react lat_us=269010
+=== S3 RESULTS ===
+STAT name=imu n=36 min_us=19960 avg_us=19969 max_us=19972
+STAT name=light n=36 min_us=177 avg_us=178 max_us=179
+STAT name=oled n=36 min_us=42271 avg_us=42280 max_us=42319
+STAT name=sd_write n=36 min_us=330092 avg_us=330205 max_us=330846
+STAT name=cli n=0 min_us=0 avg_us=0 max_us=0
+STAT name=loop n=36 min_us=392573 avg_us=393688 max_us=397813
+STAT name=btn_latency n=8 min_us=212760 avg_us=256943 max_us=340447
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+JITTER task=imu n=35 min_us=382581 max_us=387821 missed=35
+UART overrun=0
+LOAD pct=99
+STACK used=752 reserved=2048
+HEAP arena=436 used=436 free=0
+=== BENCH DONE ===

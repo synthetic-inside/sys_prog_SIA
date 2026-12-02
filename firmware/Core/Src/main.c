@@ -47,11 +47,11 @@ static QEvtPtr l_logger_q[8];
 static QEvtPtr l_display_q[8];
 
 /* Static AO FreeRTOS stacks (StackType_t = 4 bytes on Cortex-M3) */
-static StackType_t l_bus_stk[160];
+static StackType_t l_bus_stk[200];
 static StackType_t l_sensor_stk[160];
-static StackType_t l_ctrl_stk[160];
+static StackType_t l_ctrl_stk[200];
 static StackType_t l_console_stk[320];
-static StackType_t l_logger_stk[192];
+static StackType_t l_logger_stk[208];
 static StackType_t l_display_stk[160];
 
 static void SystemClock_Config(void);
