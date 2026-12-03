@@ -260,6 +260,12 @@ static void vSensorTask(void *arg)
 
   for (;;)
   {
+    /* On Wokwi I2C1, mpu6050_read() takes ~20 ms (> 10 ms period). Resync last_wake
+     * on overrun so vSensorTask always leaves slack for lower-priority tasks. */
+    if ((int32_t)(xTaskGetTickCount() - last_wake) >= (int32_t)pdMS_TO_TICKS(IMU_PERIOD_MS))
+    {
+      last_wake = xTaskGetTickCount();
+    }
     vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(IMU_PERIOD_MS));
 
     uint32_t t0 = perf_now();
@@ -752,10 +758,15 @@ int main(void)
   configASSERT(xTaskCreate(vLoggerTask, "logger", 256U, NULL, 2U, NULL)        == pdPASS);
   configASSERT(xTaskCreate(vOledTask,   "oled",   256U, NULL, 1U, NULL)        == pdPASS);
 
-  /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi */
+  /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi,
+   * and clear any boot-time EXTI12 latch before enabling BTN_EVENT interrupt. */
   EXTI->IMR |= EXTI_IMR_MR0;
   HAL_NVIC_SetPriority(EXTI0_IRQn, configLIBRARY_LOWEST_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI0_IRQn);
+
+  __HAL_GPIO_EXTI_CLEAR_IT(BTN_EVENT_Pin);
+  HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
+  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
   vTaskStartScheduler();
   for (;;) {}
@@ -823,9 +834,6 @@ static void MX_GPIO_Init(void)
   gpio.Mode = GPIO_MODE_IT_FALLING;
   gpio.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(BTN_EVENT_GPIO_Port, &gpio);
-
-  HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
-  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
 
 static HAL_StatusTypeDef MX_USART1_UART_Init(void)

@@ -14,10 +14,10 @@ int _write(int file, char *ptr, int len)
   {
     return 0;
   }
-  if (HAL_UART_Transmit(&huart1, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY) != HAL_OK)
+  for (int i = 0; i < len; i++)
   {
-    errno = EIO;
-    return -1;
+    while ((USART1->SR & USART_SR_TXE) == 0U) {}
+    USART1->DR = (uint8_t)ptr[i];
   }
   return len;
 }
