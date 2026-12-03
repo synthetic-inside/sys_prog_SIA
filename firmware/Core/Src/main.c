@@ -150,12 +150,40 @@ void vApplicationMallocFailedHook(void)
   for (;;) {}
 }
 
+static volatile uint8_t g_bench_started = 0U;
+
+static void raw_uart_hex(uint32_t v)
+{
+  static const char hex[16] = "0123456789ABCDEF";
+  for (int i = 28; i >= 0; i -= 4)
+  {
+    while ((USART1->SR & USART_SR_TXE) == 0U) {}
+    USART1->DR = (uint8_t)hex[(v >> i) & 0xFU];
+  }
+}
+
 void vApplicationTickHook(void)
 {
+  static uint32_t s_tk = 0U;
   uint32_t t0 = perf_now();
   PROBE3_ON();
   PROBE3_OFF();
   perf_add(&st_tick_hook, perf_now() - t0);
+  s_tk++;
+  if ((s_tk == 1000U) && (g_bench_started == 0U))
+  {
+    uint32_t psp = __get_PSP();
+    const volatile uint32_t *f = (const volatile uint32_t *)psp;
+    raw_uart_puts("\r\nSTALL task=");
+    raw_uart_puts(pcTaskGetName(NULL));
+    raw_uart_puts(" psp=");
+    raw_uart_hex(psp);
+    raw_uart_puts(" pc=");
+    raw_uart_hex(f[6]);
+    raw_uart_puts(" lr=");
+    raw_uart_hex(f[5]);
+    raw_uart_puts("\r\n");
+  }
 }
 
 void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
@@ -588,6 +616,7 @@ static void handle_cli_cmd(const char *cmd)
 
 static void bench_banner(const char *s)
 {
+  g_bench_started = 1U;
   if (xSemaphoreTake(uartMutex, pdMS_TO_TICKS(100U)) == pdTRUE)
   {
     printf("%s", s);
@@ -759,12 +788,15 @@ int main(void)
   configASSERT(xTaskCreate(vOledTask,   "oled",   256U, NULL, 1U, NULL)        == pdPASS);
 
   /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi,
-   * and clear any boot-time EXTI12 latch before enabling BTN_EVENT interrupt. */
+   * and clear any boot-time EXTI12/NVIC latch before enabling BTN_EVENT interrupt. */
   EXTI->IMR |= EXTI_IMR_MR0;
+  EXTI->PR   = EXTI_PR_PR0;
+  HAL_NVIC_ClearPendingIRQ(EXTI0_IRQn);
   HAL_NVIC_SetPriority(EXTI0_IRQn, configLIBRARY_LOWEST_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI0_IRQn);
 
   __HAL_GPIO_EXTI_CLEAR_IT(BTN_EVENT_Pin);
+  HAL_NVIC_ClearPendingIRQ(EXTI15_10_IRQn);
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
