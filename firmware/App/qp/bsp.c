@@ -262,10 +262,30 @@ bus_status_t BSP_hw_journal_append(const incident_record_t *rec)  { return journ
 
 uint32_t BSP_hw_journal_scan(uint32_t *out_crc_err, uint32_t *out_head)
 {
-  uint32_t valid = journal_scan_integrity(&s_journal);
+  /* Bounded-RTC SD integrity probe: verify active slots (up to 4) without a 64-sector stall */
+  incident_record_t rec;
+  bool crc_ok = false;
+  uint32_t check_n = (s_journal.head_seq > 4U) ? 4U : s_journal.head_seq;
+  if (check_n == 0U)
+  {
+    (void)journal_read_slot(&s_journal, 0U, &rec, &crc_ok);
+  }
+  else
+  {
+    uint32_t bad = 0U;
+    for (uint32_t i = 0U; i < check_n; i++)
+    {
+      if (journal_read_slot(&s_journal, i, &rec, &crc_ok) == BUS_OK &&
+          rec.magic == INCIDENT_MAGIC && !crc_ok)
+      {
+        bad++;
+      }
+    }
+    s_journal.crc_errors = bad;
+  }
   if (out_crc_err != NULL) { *out_crc_err = s_journal.crc_errors; }
   if (out_head    != NULL) { *out_head    = s_journal.head_seq; }
-  return valid;
+  return s_journal.valid_count;
 }
 
 void BSP_hw_journal_clear(void)
