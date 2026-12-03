@@ -232,20 +232,20 @@ uint32_t rtos_systick_step(uint32_t exc_return)
   static uint32_t s_tk = 0U;
   uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
   s_tk++;
-  if (s_tk <= 5U)
+  if ((s_tk == 1U) || (s_tk >= 10U && s_tk <= 18U))
   {
+    uint32_t psp = __get_PSP();
+    const volatile uint32_t *f = (const volatile uint32_t *)psp;
     dbg_puts("\r\nTK ");
     dbg_hex(s_tk);
-    dbg_puts(" lr=");
-    dbg_hex(exc_return);
-    dbg_puts(" ctl=");
-    dbg_hex(__get_CONTROL());
-    dbg_puts(" up=");
-    dbg_hex(g_use_psp);
-    dbg_puts(" msp=");
-    dbg_hex(__get_MSP());
     dbg_puts(" psp=");
-    dbg_hex(__get_PSP());
+    dbg_hex(psp);
+    dbg_puts(" pc=");
+    dbg_hex(f[6]);
+    dbg_puts(" lr=");
+    dbg_hex(f[5]);
+    dbg_puts(" psr=");
+    dbg_hex(f[7]);
     dbg_puts(" p=");
     dbg_hex(g_pendsv_pending);
     dbg_puts(" e0=");
