@@ -98,15 +98,6 @@ static void raw_uart_puts(const char *s)
 
 void rtos_trace_switch_in(uint32_t prio)
 {
-  static uint32_t s_sw = 0U;
-  if (s_sw < 10U)
-  {
-    s_sw++;
-    raw_uart_puts("[SW:");
-    while ((USART1->SR & USART_SR_TXE) == 0U) {}
-    USART1->DR = (uint8_t)('0' + (prio & 7U));
-    raw_uart_puts("]");
-  }
   /* Output current task priority (0..7) on PROBE0/PROBE1/PROBE2 for logic analyzer chronology */
   if ((prio & 1U) != 0U) { PROBE0_ON(); } else { PROBE0_OFF(); }
   if ((prio & 2U) != 0U) { PROBE1_ON(); } else { PROBE1_OFF(); }
@@ -228,7 +219,6 @@ void app_uart_rx_isr(uint8_t byte)
 static void vEventTask(void *arg)
 {
   (void)arg;
-  raw_uart_puts("[EV]");
   for (;;)
   {
     (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -265,7 +255,6 @@ static void vEventTask(void *arg)
 static void vSensorTask(void *arg)
 {
   (void)arg;
-  raw_uart_puts("[SN]");
   TickType_t last_wake = xTaskGetTickCount();
   uint32_t   light_div = 0U;
 
