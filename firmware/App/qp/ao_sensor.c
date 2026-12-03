@@ -80,7 +80,8 @@ static QState Sensor_waiting(SensorAo * const me, QEvt const * const e)
       if (done->status == BUS_OK)
       {
         me->fails = 0U;
-        SampleEvt * const se = Q_NEW_X(SampleEvt, 2U, SAMPLE_READY_SIG);
+        /* Reserve 10 blocks in Pool 1 for Bus/Cmd/Button events (PSiCC2 event-pool margin) */
+        SampleEvt * const se = Q_NEW_X(SampleEvt, 10U, SAMPLE_READY_SIG);
         if (se != (SampleEvt *)0)
         {
           se->imu   = done->imu;

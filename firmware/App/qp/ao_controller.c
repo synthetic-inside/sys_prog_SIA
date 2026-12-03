@@ -48,6 +48,19 @@ static void controller_post_log(ControllerAo * const me, incident_type_t type)
   }
 }
 
+static void controller_handle_button(ControllerAo * const me, uint32_t press_cyc)
+{
+  uint32_t lat_cyc = BSP_now_cyc() - press_cyc;
+  BSP_record_btn_latency(lat_cyc);
+  me->ctx.incident_count++;
+  controller_post_log(me, INC_MANUAL_BTN);
+  char msg[64];
+  snprintf(msg, sizeof(msg), "EVT t_us=%lu name=btn_react lat_us=%lu\r\n",
+           (unsigned long)BSP_now_us64(),
+           (unsigned long)BSP_cyc_to_us(lat_cyc));
+  Console_post_reply(&me->super, msg);
+}
+
 static QState Controller_initial(ControllerAo * const me, void const * const par)
 {
   Q_UNUSED_PAR(par);
@@ -116,9 +129,7 @@ static QState Controller_unlocked(ControllerAo * const me, QEvt const * const e)
       Console_post_reply(&me->super, "ERR SEAL=UNLOCKED\r\n");
       return Q_HANDLED();
     case BUTTON_SIG:
-      BSP_record_btn_latency(BSP_now_cyc() - Q_EVT_CAST(CmdEvt)->arg0);
-      me->ctx.incident_count++;
-      controller_post_log(me, INC_MANUAL_BTN);
+      controller_handle_button(me, Q_EVT_CAST(CmdEvt)->arg0);
       return Q_TRAN(&Controller_alarm);
     default:
       return Q_SUPER(&Controller_active);
@@ -153,9 +164,7 @@ static QState Controller_armed(ControllerAo * const me, QEvt const * const e)
       return Q_HANDLED();
     }
     case BUTTON_SIG:
-      BSP_record_btn_latency(BSP_now_cyc() - Q_EVT_CAST(CmdEvt)->arg0);
-      me->ctx.incident_count++;
-      controller_post_log(me, INC_MANUAL_BTN);
+      controller_handle_button(me, Q_EVT_CAST(CmdEvt)->arg0);
       return Q_TRAN(&Controller_alarm);
     case CMD_UNSEAL_SIG:
       if (incident_unseal(&me->ctx, Q_EVT_CAST(CmdEvt)->str))
@@ -181,9 +190,7 @@ static QState Controller_alarm(ControllerAo * const me, QEvt const * const e)
       QACTIVE_PUBLISH(&l_alarm_evt, &me->super);
       return Q_HANDLED();
     case BUTTON_SIG:
-      BSP_record_btn_latency(BSP_now_cyc() - Q_EVT_CAST(CmdEvt)->arg0);
-      me->ctx.incident_count++;
-      controller_post_log(me, INC_MANUAL_BTN);
+      controller_handle_button(me, Q_EVT_CAST(CmdEvt)->arg0);
       return Q_HANDLED();
     case CMD_UNSEAL_SIG:
       if (incident_unseal(&me->ctx, Q_EVT_CAST(CmdEvt)->str))

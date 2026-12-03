@@ -188,7 +188,7 @@ static QState Console_active(ConsoleAo * const me, QEvt const * const e)
         console_dispatch_line(me, "FAULT I2C");
         console_dispatch_line(me, "LOG");
         me->bench_step = 6U;
-        QTimeEvt_armX(&me->bench_te, MS(1000U), 0U);
+        QTimeEvt_armX(&me->bench_te, MS(4500U), 0U);
       }
       else if (me->bench_step == 6U)
       {
