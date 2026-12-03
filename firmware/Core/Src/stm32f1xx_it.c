@@ -7,6 +7,7 @@ extern void app_uart_rx_isr(uint8_t byte);
 
 volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
+volatile uint32_t g_crit_depth     = 0U;
 volatile uint32_t g_use_psp        = 0U;
 volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
 volatile uint32_t g_dbg_yields     = 0U;
@@ -30,7 +31,11 @@ void __attribute__((naked)) __wrap_vStartFirstTask(void)
     " .syntax unified            \n"
     " .extern pxCurrentTCB       \n"
     " .extern g_sched_started    \n"
+    " .extern g_crit_depth       \n"
     " .extern g_use_psp          \n"
+    " ldr   r0, =g_crit_depth    \n"
+    " movs  r1, #0               \n"
+    " str   r1, [r0]             \n"
     " ldr   r0, =g_sched_started \n"
     " movs  r1, #1               \n"
     " str   r1, [r0]             \n"
@@ -189,7 +194,8 @@ void __wrap_vPortYield(void)
 {
   g_dbg_yields++;
   g_pendsv_pending = 1U;
-  if ((g_sched_started != 0U) && (__get_PRIMASK() == 0U) && (__get_IPSR() == 0U))
+  /* Track critical nesting in software because Wokwi's MRS IPSR returns full xPSR (T=1). */
+  if ((g_sched_started != 0U) && (g_crit_depth == 0U))
   {
     rtos_trigger_exti0();
     while (g_pendsv_pending != 0U)
@@ -199,13 +205,24 @@ void __wrap_vPortYield(void)
   }
 }
 
+extern void __real_vPortEnterCritical(void);
+void __wrap_vPortEnterCritical(void);
+void __wrap_vPortEnterCritical(void)
+{
+  __real_vPortEnterCritical();
+  g_crit_depth++;
+}
+
 extern void __real_vPortExitCritical(void);
 void __wrap_vPortExitCritical(void);
 void __wrap_vPortExitCritical(void)
 {
+  if (g_crit_depth > 0U)
+  {
+    g_crit_depth--;
+  }
   __real_vPortExitCritical();
-  if ((g_sched_started != 0U) && (g_pendsv_pending != 0U) &&
-      (__get_PRIMASK() == 0U) && (__get_IPSR() == 0U))
+  if ((g_sched_started != 0U) && (g_crit_depth == 0U) && (g_pendsv_pending != 0U))
   {
     rtos_trigger_exti0();
     while (g_pendsv_pending != 0U)
