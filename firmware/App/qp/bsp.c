@@ -194,13 +194,22 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
 }
 
 /* ---- Hardware ISRs: ONLY FromISR QP API ---- */
+static uint32_t s_btn_last_ms = 0U;
+
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
   if (GPIO_Pin == BTN_EVENT_Pin)
   {
+    uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
+    if ((now_ms - s_btn_last_ms) < 50U)
+    {
+      return; /* 50 ms contact-bounce filter in ISR */
+    }
+    s_btn_last_ms = now_ms;
+
     BaseType_t woken = pdFALSE;
     CmdEvt *ce = (CmdEvt *)0;
-    Q_NEW_X_FROM_ISR(ce, CmdEvt, 1U, BUTTON_SIG);
+    Q_NEW_X_FROM_ISR(ce, CmdEvt, 4U, BUTTON_SIG);
     if (ce != (CmdEvt *)0)
     {
       ce->arg0 = perf_now();
@@ -376,7 +385,7 @@ void BSP_print_mem(void)
 
 void BSP_print_qstat(uint16_t logger_defer_min)
 {
-  static const char *names[7] = { "", "Display", "Logger", "Console", "Controller", "Sensor", "Bus" };
+  static const char *names[7] = { "", "Display", "Logger", "Console", "Sensor", "Bus", "Controller" };
   static const uint8_t caps[7] = { 0U, 32U, 12U, 12U, 12U, 12U, 12U };
   for (uint8_t p = 6U; p >= 1U; p--)
   {

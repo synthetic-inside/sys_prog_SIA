@@ -16,9 +16,9 @@ enum AoPrios {
   PRIO_DISPLAY    = 1U,
   PRIO_LOGGER     = 2U,
   PRIO_CONSOLE    = 3U,
-  PRIO_CONTROLLER = 4U,
-  PRIO_SENSOR     = 5U,
-  PRIO_BUS        = 6U  /* Resource owner priority > all clients (LR5 §5.8) */
+  PRIO_SENSOR     = 4U,
+  PRIO_BUS        = 5U, /* Resource owner priority > all I2C clients (Sensor/Console/Display) */
+  PRIO_CONTROLLER = 6U  /* Safety-critical alarm/button responder (independent of AO_Bus) */
 };
 
 /* Application signals (published signals < MAX_PUB_SIG) */
