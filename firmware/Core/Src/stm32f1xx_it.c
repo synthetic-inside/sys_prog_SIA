@@ -9,15 +9,29 @@ volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
 volatile uint32_t g_use_psp        = 0U;
 volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
+volatile uint32_t g_exti0_hits     = 0U;
+
+static void dbg_putc(char c)
+{
+  while ((USART1->SR & USART_SR_TXE) == 0U) {}
+  USART1->DR = (uint8_t)c;
+}
+
+static void dbg_puts(const char *s)
+{
+  while (*s != '\0') { dbg_putc(*s++); }
+}
+
+static void dbg_hex(uint32_t v)
+{
+  static const char hex[16] = "0123456789ABCDEF";
+  for (int i = 28; i >= 0; i -= 4) { dbg_putc(hex[(v >> i) & 0xFU]); }
+}
 
 static void fault_puts(const char *s)
 {
   SysTick->CTRL = 0U;
-  while (*s != '\0')
-  {
-    while ((USART1->SR & USART_SR_TXE) == 0U) {}
-    USART1->DR = (uint8_t)(*s++);
-  }
+  dbg_puts(s);
   for (;;) {}
 }
 
@@ -215,7 +229,29 @@ void __wrap_vPortExitCritical(void)
 uint32_t rtos_systick_step(uint32_t exc_return);
 uint32_t rtos_systick_step(uint32_t exc_return)
 {
+  static uint32_t s_tk = 0U;
   uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
+  s_tk++;
+  if (s_tk <= 5U)
+  {
+    dbg_puts("\r\nTK ");
+    dbg_hex(s_tk);
+    dbg_puts(" lr=");
+    dbg_hex(exc_return);
+    dbg_puts(" ctl=");
+    dbg_hex(__get_CONTROL());
+    dbg_puts(" up=");
+    dbg_hex(g_use_psp);
+    dbg_puts(" msp=");
+    dbg_hex(__get_MSP());
+    dbg_puts(" psp=");
+    dbg_hex(__get_PSP());
+    dbg_puts(" p=");
+    dbg_hex(g_pendsv_pending);
+    dbg_puts(" e0=");
+    dbg_hex(g_exti0_hits);
+    dbg_puts("\r\n");
+  }
   if (xTaskIncrementTick() != pdFALSE)
   {
     g_pendsv_pending = 1U;
@@ -259,6 +295,11 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
     " .syntax unified            \n"
     " .extern rtos_pendsv_switch \n"
     " .extern g_pendsv_pending   \n"
+    " .extern g_exti0_hits       \n"
+    " ldr  r0, =g_exti0_hits     \n"
+    " ldr  r1, [r0]              \n"
+    " adds r1, #1                \n"
+    " str  r1, [r0]              \n"
     " ldr  r0, =0x40010414       \n" /* EXTI->PR */
     " movs r1, #1                \n"
     " str  r1, [r0]              \n"
