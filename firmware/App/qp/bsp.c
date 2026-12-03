@@ -101,6 +101,7 @@ void QF_onStartup(void)
   HAL_NVIC_SetPriority(USART1_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(USART1_IRQn);
 
+  __HAL_GPIO_EXTI_CLEAR_IT(BTN_EVENT_Pin);
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
@@ -112,7 +113,13 @@ void QF_onCleanup(void)
 Q_NORETURN Q_onError(char const * const module, int_t const id)
 {
   taskDISABLE_INTERRUPTS();
-  printf("FATAL Q_onError module=%s id=%d\r\n", module ? module : "?", (int)id);
+  uint32_t psp = __get_PSP();
+  const volatile uint32_t *f = (const volatile uint32_t *)psp;
+  const char *tname = (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+                      ? pcTaskGetName(NULL) : "pre";
+  printf("FATAL Q_onError module=%s id=%d task=%s psp=0x%08lX pc=0x%08lX lr=0x%08lX\r\n",
+         module ? module : "?", (int)id, tname ? tname : "?",
+         (unsigned long)psp, (unsigned long)f[6], (unsigned long)f[5]);
   for (;;) {}
 }
 
