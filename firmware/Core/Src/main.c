@@ -616,10 +616,10 @@ static void handle_cli_cmd(const char *cmd)
 
 static void bench_banner(const char *s)
 {
-  g_bench_started = 1U;
   if (xSemaphoreTake(uartMutex, pdMS_TO_TICKS(100U)) == pdTRUE)
   {
     printf("%s", s);
+    g_bench_started = 1U;
     (void)xSemaphoreGive(uartMutex);
   }
 }

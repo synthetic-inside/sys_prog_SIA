@@ -103,6 +103,7 @@ LIBS     := -lc -lm -lnosys
 LDFLAGS  := $(MCU) --specs=nano.specs -T$(LDSCRIPT) $(LIBS) \
 	-Wl,--wrap=vStartFirstTask \
 	-Wl,--wrap=vPortYield \
+	-Wl,--wrap=vPortEnterCritical \
 	-Wl,--wrap=vPortExitCritical \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref \
 	-Wl,--gc-sections \
