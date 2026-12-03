@@ -131,6 +131,14 @@ static QState Display_updating(DisplayAo * const me, QEvt const * const e)
     case ALARM_SIG:
       me->alarm_cnt++;
       return Q_HANDLED();
+    case CMD_SCENARIO_SIG:
+    {
+      me->scenario = (uint8_t)Q_EVT_CAST(CmdEvt)->arg0;
+      (void)QTimeEvt_disarm(&me->tick_te);
+      uint32_t ms = (me->scenario == 3U) ? 150U : 500U;
+      QTimeEvt_armX(&me->tick_te, MS(ms), MS(ms));
+      return Q_HANDLED();
+    }
     case DISPLAY_TICK_SIG:
       return Q_HANDLED(); /* Already updating; skip overlapping tick */
     default:

@@ -121,6 +121,8 @@ void QF_onCleanup(void)
 extern volatile uint32_t g_dbg_yields;
 extern volatile uint32_t g_dbg_exti0;
 extern volatile uint32_t g_dbg_switches;
+extern volatile uint32_t g_crit_depth;
+extern volatile uint32_t g_dbg_def_ticks;
 
 Q_NORETURN Q_onError(char const * const module, int_t const id)
 {
@@ -130,14 +132,12 @@ Q_NORETURN Q_onError(char const * const module, int_t const id)
   const volatile uint32_t *f = (const volatile uint32_t *)psp;
   const char *tname = (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
                       ? pcTaskGetName(NULL) : "pre";
-  const volatile uint32_t *q = (const volatile uint32_t *)AO_Bus->eQueue;
   printf("FATAL Q_onError module=%s id=%d task=%s psp=0x%08lX pc=0x%08lX lr=0x%08lX "
-         "y=%lu e0=%lu sw=%lu q=[%08lX %08lX %08lX %08lX %08lX]\r\n",
+         "y=%lu e0=%lu sw=%lu cd=%lu dt=%lu\r\n",
          module ? module : "?", (int)id, tname ? tname : "?",
          (unsigned long)psp, (unsigned long)f[6], (unsigned long)f[5],
          (unsigned long)g_dbg_yields, (unsigned long)g_dbg_exti0, (unsigned long)g_dbg_switches,
-         (unsigned long)q[9], (unsigned long)q[10], (unsigned long)q[11],
-         (unsigned long)q[12], (unsigned long)q[13]);
+         (unsigned long)g_crit_depth, (unsigned long)g_dbg_def_ticks);
   for (;;) {}
 }
 
@@ -357,14 +357,14 @@ void BSP_print_mem(void)
 void BSP_print_qstat(uint16_t logger_defer_min)
 {
   static const char *names[7] = { "", "Display", "Logger", "Console", "Controller", "Sensor", "Bus" };
-  static const uint8_t caps[7] = { 0U, 24U, 12U, 12U, 12U, 12U, 12U };
+  static const uint8_t caps[7] = { 0U, 32U, 12U, 12U, 12U, 12U, 12U };
   for (uint8_t p = 6U; p >= 1U; p--)
   {
     printf("QUEUE %s max_used=%u/%u\r\n", names[p],
            (unsigned int)s_q_max[p], (unsigned int)caps[p]);
   }
   printf("DEFER Logger min_free=%u/8\r\n", (unsigned int)logger_defer_min);
-  printf("POOL 1 min_free=%u/24\r\n", (unsigned int)QF_getPoolMin(1U));
+  printf("POOL 1 min_free=%u/32\r\n", (unsigned int)QF_getPoolMin(1U));
   printf("POOL 2 min_free=%u/16\r\n", (unsigned int)QF_getPoolMin(2U));
   printf("LOST lines=%lu logs=%lu\r\n",
          (unsigned long)s_lost_lines, (unsigned long)s_lost_logs);

@@ -34,7 +34,7 @@ typedef union {
 _Static_assert(sizeof(SmallEvtUnion) < sizeof(MediumEvtUnion),
                "QP/C event pools must be registered in strictly ascending size order");
 
-static QF_MPOOL_EL(SmallEvtUnion)  l_sml_pool[24];
+static QF_MPOOL_EL(SmallEvtUnion)  l_sml_pool[32];
 static QF_MPOOL_EL(MediumEvtUnion) l_med_pool[16];
 static QSubscrList                 l_subscr_sto[MAX_PUB_SIG];
 
@@ -44,7 +44,7 @@ static QEvtPtr l_sensor_q[12];
 static QEvtPtr l_ctrl_q[12];
 static QEvtPtr l_console_q[12];
 static QEvtPtr l_logger_q[12];
-static QEvtPtr l_display_q[24];
+static QEvtPtr l_display_q[32];
 
 /* Static AO FreeRTOS stacks (StackType_t = 4 bytes on Cortex-M3) */
 static StackType_t l_bus_stk[200];

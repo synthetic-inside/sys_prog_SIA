@@ -8,11 +8,13 @@ extern void app_uart_rx_isr(uint8_t byte);
 volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
 volatile uint32_t g_crit_depth     = 0U;
+volatile uint32_t g_deferred_ticks = 0U;
 volatile uint32_t g_use_psp        = 0U;
 volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
 volatile uint32_t g_dbg_yields     = 0U;
 volatile uint32_t g_dbg_exti0      = 0U;
 volatile uint32_t g_dbg_switches   = 0U;
+volatile uint32_t g_dbg_def_ticks  = 0U;
 
 void NMI_Handler(void)      { while (1) {} }
 void HardFault_Handler(void){ while (1) {} }
@@ -209,19 +211,21 @@ extern void __real_vPortEnterCritical(void);
 void __wrap_vPortEnterCritical(void);
 void __wrap_vPortEnterCritical(void)
 {
-  __real_vPortEnterCritical();
   g_crit_depth++;
+  __DMB();
+  __real_vPortEnterCritical();
 }
 
 extern void __real_vPortExitCritical(void);
 void __wrap_vPortExitCritical(void);
 void __wrap_vPortExitCritical(void)
 {
+  __real_vPortExitCritical();
+  __DMB();
   if (g_crit_depth > 0U)
   {
     g_crit_depth--;
   }
-  __real_vPortExitCritical();
   if ((g_sched_started != 0U) && (g_crit_depth == 0U) && (g_pendsv_pending != 0U))
   {
     rtos_trigger_exti0();
@@ -235,10 +239,26 @@ void __wrap_vPortExitCritical(void)
 uint32_t rtos_systick_step(uint32_t exc_return);
 uint32_t rtos_systick_step(uint32_t exc_return)
 {
-  uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
-  if (xTaskIncrementTick() != pdFALSE)
+  /* Guard against Wokwi SysTick preempting while PRIMASK=1 (critical section):
+   * defer tick processing until g_crit_depth == 0 so lists/queues are never
+   * mutated mid-critical-section and context switches never run with g_crit_depth > 0. */
+  if (g_crit_depth != 0U)
   {
-    g_pendsv_pending = 1U;
+    g_deferred_ticks++;
+    g_dbg_def_ticks++;
+    return 0U;
+  }
+
+  uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
+  uint32_t ticks = 1U + g_deferred_ticks;
+  g_deferred_ticks = 0U;
+  while (ticks > 0U)
+  {
+    if (xTaskIncrementTick() != pdFALSE)
+    {
+      g_pendsv_pending = 1U;
+    }
+    ticks--;
   }
   uint32_t need_switch = 0U;
   if ((exc_return != 0xFFFFFFF1UL) && (g_pendsv_pending != 0U))
@@ -308,13 +328,16 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
     " str  r2, [r0, #24]           \n"
     "0:                            \n"
     " cpsid i                      \n"
+    " ldr  r0, =g_crit_depth       \n"
+    " ldr  r1, [r0]                \n"
+    " cmp  r1, #0                  \n"
+    " bne  1f                      \n"
     " ldr  r0, =g_pendsv_pending   \n"
     " ldr  r1, [r0]                \n"
     " cmp  r1, #0                  \n"
     " beq  2f                      \n"
     " movs r1, #0                  \n"
     " str  r1, [r0]                \n"
-    " cpsie i                      \n"
     " ldr  r0, =rtos_pendsv_switch \n"
     " bx   r0                      \n"
     "2:                            \n"
@@ -331,7 +354,7 @@ uint32_t rtos_exti15_10_step(uint32_t exc_return)
   HAL_GPIO_EXTI_IRQHandler(BTN_EVENT_Pin);
   uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
   uint32_t need_switch = 0U;
-  if ((exc_return != 0xFFFFFFF1UL) && (g_pendsv_pending != 0U))
+  if ((exc_return != 0xFFFFFFF1UL) && (g_crit_depth == 0U) && (g_pendsv_pending != 0U))
   {
     g_pendsv_pending = 0U;
     need_switch      = 1U;

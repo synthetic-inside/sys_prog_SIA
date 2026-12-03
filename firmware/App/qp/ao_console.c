@@ -209,9 +209,14 @@ static QState Console_active(ConsoleAo * const me, QEvt const * const e)
       {
         console_dispatch_line(me, "TASKS");
         console_dispatch_line(me, "STACK");
+        me->bench_step = 9U;
+        QTimeEvt_armX(&me->bench_te, MS(100U), 0U);
+      }
+      else if (me->bench_step == 9U)
+      {
         console_dispatch_line(me, "QSTAT");
         BSP_uart_print("=== BENCH DONE ===\r\n");
-        me->bench_step = 9U;
+        me->bench_step = 10U;
       }
       return Q_HANDLED();
     case LINE_SIG:

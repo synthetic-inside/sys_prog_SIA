@@ -110,7 +110,8 @@ static QState Logger_writing(LoggerAo * const me, QEvt const * const e)
       {
         me->chunks_left--;
       }
-      QTimeEvt_armX(&me->poll_te, MS(2U), 0U);
+      /* Yield 40 ms between 512 B chunks so lower-prio AO_Display drains SAMPLE_READY bursts */
+      QTimeEvt_armX(&me->poll_te, MS(40U), 0U);
       return Q_HANDLED();
     }
     case Q_EXIT_SIG:
