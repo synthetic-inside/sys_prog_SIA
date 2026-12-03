@@ -9,6 +9,9 @@ volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
 volatile uint32_t g_use_psp        = 0U;
 volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
+volatile uint32_t g_dbg_yields     = 0U;
+volatile uint32_t g_dbg_exti0      = 0U;
+volatile uint32_t g_dbg_switches   = 0U;
 
 void NMI_Handler(void)      { while (1) {} }
 void HardFault_Handler(void){ while (1) {} }
@@ -184,6 +187,7 @@ void rtos_request_yield_from_isr(void)
 void __wrap_vPortYield(void);
 void __wrap_vPortYield(void)
 {
+  g_dbg_yields++;
   g_pendsv_pending = 1U;
   if ((g_sched_started != 0U) && (__get_PRIMASK() == 0U) && (__get_IPSR() == 0U))
   {
@@ -258,8 +262,13 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
     " .syntax unified              \n"
     " .extern rtos_pendsv_switch   \n"
     " .extern g_pendsv_pending     \n"
+    " .extern g_dbg_exti0          \n"
     " .extern rtos_swier_insn      \n"
     " .extern rtos_swier_next      \n"
+    " ldr  r0, =g_dbg_exti0        \n"
+    " ldr  r1, [r0]                \n"
+    " adds r1, #1                  \n"
+    " str  r1, [r0]                \n"
     " ldr  r0, =0x40010414         \n" /* EXTI->PR */
     " movs r1, #1                  \n"
     " str  r1, [r0]                \n"

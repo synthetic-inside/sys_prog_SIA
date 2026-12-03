@@ -58,9 +58,14 @@ bool BSP_hw_run_selftest(self_test_report_t *rep)
   return self_test_run(&s_mpu, &s_oled, &s_sd, &s_light, &s_servo, rep);
 }
 
+extern volatile uint32_t g_dbg_yields;
+extern volatile uint32_t g_dbg_exti0;
+extern volatile uint32_t g_dbg_switches;
+
 /* ---- Trace callbacks (called from FreeRTOS tasks.c / queue.c) ---- */
 void rtos_trace_switch_in(uint32_t prio)
 {
+  g_dbg_switches++;
   if ((prio & 1U) != 0U) { PROBE0_ON(); } else { PROBE0_OFF(); }
   if ((prio & 2U) != 0U) { PROBE1_ON(); } else { PROBE1_OFF(); }
   if ((prio & 4U) != 0U) { PROBE2_ON(); } else { PROBE2_OFF(); }
@@ -94,6 +99,8 @@ void QF_onStartup(void)
 {
   /* Enable EXTI0 (lowest priority) as software-triggered PendSV trampoline for Wokwi */
   EXTI->IMR |= EXTI_IMR_MR0;
+  EXTI->PR   = EXTI_PR_PR0;
+  HAL_NVIC_ClearPendingIRQ(EXTI0_IRQn);
   HAL_NVIC_SetPriority(EXTI0_IRQn, configLIBRARY_LOWEST_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI0_IRQn);
 
@@ -102,6 +109,7 @@ void QF_onStartup(void)
   HAL_NVIC_EnableIRQ(USART1_IRQn);
 
   __HAL_GPIO_EXTI_CLEAR_IT(BTN_EVENT_Pin);
+  HAL_NVIC_ClearPendingIRQ(EXTI15_10_IRQn);
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, 0);
   HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
@@ -110,6 +118,10 @@ void QF_onCleanup(void)
 {
 }
 
+extern volatile uint32_t g_dbg_yields;
+extern volatile uint32_t g_dbg_exti0;
+extern volatile uint32_t g_dbg_switches;
+
 Q_NORETURN Q_onError(char const * const module, int_t const id)
 {
   taskDISABLE_INTERRUPTS();
@@ -117,9 +129,14 @@ Q_NORETURN Q_onError(char const * const module, int_t const id)
   const volatile uint32_t *f = (const volatile uint32_t *)psp;
   const char *tname = (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
                       ? pcTaskGetName(NULL) : "pre";
-  printf("FATAL Q_onError module=%s id=%d task=%s psp=0x%08lX pc=0x%08lX lr=0x%08lX\r\n",
+  const volatile uint32_t *q = (const volatile uint32_t *)AO_Bus->eQueue;
+  printf("FATAL Q_onError module=%s id=%d task=%s psp=0x%08lX pc=0x%08lX lr=0x%08lX "
+         "y=%lu e0=%lu sw=%lu q=[%08lX %08lX %08lX %08lX %08lX]\r\n",
          module ? module : "?", (int)id, tname ? tname : "?",
-         (unsigned long)psp, (unsigned long)f[6], (unsigned long)f[5]);
+         (unsigned long)psp, (unsigned long)f[6], (unsigned long)f[5],
+         (unsigned long)g_dbg_yields, (unsigned long)g_dbg_exti0, (unsigned long)g_dbg_switches,
+         (unsigned long)q[9], (unsigned long)q[10], (unsigned long)q[11],
+         (unsigned long)q[12], (unsigned long)q[13]);
   for (;;) {}
 }
 
