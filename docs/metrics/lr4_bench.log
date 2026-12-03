@@ -1,0 +1,119 @@
+BOOT app=incident_recorder arch=freertos lab=LR4 git=7b1b8e3 sysclk=72000000 boot_us=392162 selftest=PASS
+=== BENCH S1 (6s) ===
+OK SCENARIO=S1
+=== S1 RESULTS ===
+STAT name=imu n=207 min_us=20070 avg_us=20092 max_us=20263
+STAT name=oled n=0 min_us=0 avg_us=0 max_us=0
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=i2c_wait n=209 min_us=25 avg_us=25 max_us=25
+STAT name=tick_hook n=6300 min_us=2 avg_us=2 max_us=2
+JITTER task=imu n=209 min_us=19985 max_us=20012 missed=209
+UART overrun=0 qlog_drop=0 i2c_to=0
+HEAP free=3176 min_ever_free=3176 total=10240
+STACK used=568 reserved=1024
+cmd             4392028         <1%
+oled            106685          <1%
+IDLE            151835190               29%
+sensor          321321308               63%
+event           29194201                5%
+logger          13140           <1%
+
+STACK task=cmd free_min_words=156
+STACK task=oled free_min_words=217
+STACK task=IDLE free_min_words=101
+STACK task=sensor free_min_words=132
+STACK task=event free_min_words=175
+STACK task=logger free_min_words=205
+STACK task=MSP used=568 reserved=1024
+=== BENCH S2 (6s) ===
+OK SCENARIO=S2
+=== S2 RESULTS ===
+STATUS mode=CARGO seal=UNLOCKED inc=0 norm_mg=1000 light=2050 sc=S2
+STAT name=imu n=228 min_us=5138 avg_us=18019 max_us=24351
+STAT name=oled n=11 min_us=66637 avg_us=68684 max_us=87425
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=i2c_wait n=264 min_us=25 avg_us=740 max_us=5138
+STAT name=tick_hook n=6309 min_us=2 avg_us=2 max_us=2
+JITTER task=imu n=231 min_us=-12 max_us=23999 missed=198
+UART overrun=0 qlog_drop=0 i2c_to=33
+FAULT iface=I2C st=-1 block_us=222
+LOG valid=0 crc_err=0 head=0
+=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===
+OK SCENARIO=S3
+EVT t_us=33530913 name=btn_react lat_us=110
+EVT t_us=33535689 name=btn_react lat_us=2276
+EVT t_us=33597800 name=btn_react lat_us=110
+EVT t_us=33602599 name=btn_react lat_us=3381
+EVT t_us=33830914 name=btn_react lat_us=110
+EVT t_us=33835702 name=btn_react lat_us=2896
+EVT t_us=33897704 name=btn_react lat_us=62
+EVT t_us=33902530 name=btn_react lat_us=2970
+EVT t_us=34165535 name=btn_react lat_us=28
+EVT t_us=34170175 name=btn_react lat_us=4075
+EVT t_us=34231284 name=btn_react lat_us=28
+EVT t_us=34236083 name=btn_react lat_us=3233
+EVT t_us=34865328 name=btn_react lat_us=17
+EVT t_us=34870083 name=btn_react lat_us=4021
+EVT t_us=34965447 name=btn_react lat_us=31
+EVT t_us=34970074 name=btn_react lat_us=4040
+EVT t_us=35298979 name=btn_react lat_us=23
+EVT t_us=35303662 name=btn_react lat_us=4066
+EVT t_us=35369110 name=btn_react lat_us=23
+EVT t_us=35378110 name=btn_react lat_us=7707
+EVT t_us=35764829 name=btn_react lat_us=22
+EVT t_us=35774105 name=btn_react lat_us=3490
+EVT t_us=35836104 name=btn_react lat_us=29
+EVT t_us=35845104 name=btn_react lat_us=8022
+EVT t_us=36702092 name=btn_react lat_us=110
+EVT t_us=36711104 name=btn_react lat_us=7139
+EVT t_us=36769091 name=btn_react lat_us=50
+EVT t_us=36778091 name=btn_react lat_us=8015
+EVT t_us=36931071 name=btn_react lat_us=110
+EVT t_us=36940088 name=btn_react lat_us=2762
+EVT t_us=37002087 name=btn_react lat_us=110
+EVT t_us=37011087 name=btn_react lat_us=7284
+=== S3 RESULTS ===
+STAT name=imu n=433 min_us=5150 avg_us=18581 max_us=28917
+STAT name=oled n=17 min_us=66614 avg_us=77672 max_us=87459
+STAT name=sd_write n=7 min_us=1047505 avg_us=1072396 max_us=1120510
+STAT name=btn_latency n=32 min_us=17 avg_us=2386 max_us=8022
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=i2c_wait n=487 min_us=25 avg_us=649 max_us=5138
+STAT name=tick_hook n=12168 min_us=2 avg_us=2 max_us=22
+JITTER task=imu n=436 min_us=-2 max_us=28999 missed=385
+UART overrun=0 qlog_drop=12 i2c_to=51
+HEAP free=3176 min_ever_free=2952 total=10240
+STACK used=568 reserved=1024
+cmd             398597181               13%
+logger          189146004               6%
+oled            90891217                3%
+IDLE            334672663               11%
+sensor          1967092837              65%
+event           41282477                1%
+
+STACK task=cmd free_min_words=148
+STACK task=logger free_min_words=175
+STACK task=oled free_min_words=138
+STACK task=IDLE free_min_words=101
+STACK task=sensor free_min_words=125
+STACK task=event free_min_words=110
+STACK task=MSP used=568 reserved=1024
+=== BENCH OS_TEST PRIO_INV (4s) ===
+OK PRIO_INV mode=BINARY_SEM_NO_PI
+=== PRIO_INV RESULTS ===
+STAT name=imu n=579 min_us=5150 avg_us=18960 max_us=28917
+STAT name=oled n=17 min_us=66614 avg_us=77672 max_us=87459
+STAT name=sd_write n=11 min_us=1047060 avg_us=1092015 max_us=1363641
+STAT name=btn_latency n=32 min_us=17 avg_us=2386 max_us=8022
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=i2c_wait n=139 min_us=22 avg_us=22 max_us=22
+STAT name=tick_hook n=16553 min_us=2 avg_us=2 max_us=22
+JITTER task=imu n=582 min_us=-2 max_us=28999 missed=531
+UART overrun=0 qlog_drop=12 i2c_to=51
+OK PRIO_INV mode=MUTEX_WITH_PI
+OS_TEST QFULL sent=32 dropped=24
+=== BENCH DONE ===

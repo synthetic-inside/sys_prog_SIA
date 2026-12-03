@@ -157,41 +157,61 @@ static QState Console_active(ConsoleAo * const me, QEvt const * const e)
         BSP_uart_print("=== S1 RESULTS ===\r\n");
         console_dispatch_line(me, "STATS");
         console_dispatch_line(me, "MEM");
+        me->bench_step = 2U;
+        QTimeEvt_armX(&me->bench_te, MS(100U), 0U);
+      }
+      else if (me->bench_step == 2U)
+      {
         console_dispatch_line(me, "TASKS");
         console_dispatch_line(me, "STACK");
         console_dispatch_line(me, "QSTAT");
+        me->bench_step = 3U;
+        QTimeEvt_armX(&me->bench_te, MS(100U), 0U);
+      }
+      else if (me->bench_step == 3U)
+      {
         BSP_uart_print("=== BENCH S2 (6s) ===\r\n");
         console_dispatch_line(me, "SCENARIO S2");
-        me->bench_step = 2U;
+        me->bench_step = 4U;
         QTimeEvt_armX(&me->bench_te, MS(6000U), 0U);
       }
-      else if (me->bench_step == 2U)
+      else if (me->bench_step == 4U)
       {
         BSP_uart_print("=== S2 RESULTS ===\r\n");
         console_dispatch_line(me, "STATUS");
         console_dispatch_line(me, "STATS");
+        me->bench_step = 5U;
+        QTimeEvt_armX(&me->bench_te, MS(100U), 0U);
+      }
+      else if (me->bench_step == 5U)
+      {
         console_dispatch_line(me, "FAULT I2C");
         console_dispatch_line(me, "LOG");
-        me->bench_step = 3U;
+        me->bench_step = 6U;
         QTimeEvt_armX(&me->bench_te, MS(1000U), 0U);
       }
-      else if (me->bench_step == 3U)
+      else if (me->bench_step == 6U)
       {
         BSP_uart_print("=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===\r\n");
         console_dispatch_line(me, "SCENARIO S3");
-        me->bench_step = 4U;
+        me->bench_step = 7U;
         QTimeEvt_armX(&me->bench_te, MS(12000U), 0U);
       }
-      else if (me->bench_step == 4U)
+      else if (me->bench_step == 7U)
       {
         BSP_uart_print("=== S3 RESULTS ===\r\n");
         console_dispatch_line(me, "STATS");
         console_dispatch_line(me, "MEM");
+        me->bench_step = 8U;
+        QTimeEvt_armX(&me->bench_te, MS(100U), 0U);
+      }
+      else if (me->bench_step == 8U)
+      {
         console_dispatch_line(me, "TASKS");
         console_dispatch_line(me, "STACK");
         console_dispatch_line(me, "QSTAT");
         BSP_uart_print("=== BENCH DONE ===\r\n");
-        me->bench_step = 5U;
+        me->bench_step = 9U;
       }
       return Q_HANDLED();
     case LINE_SIG:

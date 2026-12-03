@@ -124,6 +124,7 @@ extern volatile uint32_t g_dbg_switches;
 
 Q_NORETURN Q_onError(char const * const module, int_t const id)
 {
+  SysTick->CTRL = 0U;
   taskDISABLE_INTERRUPTS();
   uint32_t psp = __get_PSP();
   const volatile uint32_t *f = (const volatile uint32_t *)psp;
@@ -356,13 +357,15 @@ void BSP_print_mem(void)
 void BSP_print_qstat(uint16_t logger_defer_min)
 {
   static const char *names[7] = { "", "Display", "Logger", "Console", "Controller", "Sensor", "Bus" };
+  static const uint8_t caps[7] = { 0U, 24U, 12U, 12U, 12U, 12U, 12U };
   for (uint8_t p = 6U; p >= 1U; p--)
   {
-    printf("QUEUE %s max_used=%u/8\r\n", names[p], (unsigned int)s_q_max[p]);
+    printf("QUEUE %s max_used=%u/%u\r\n", names[p],
+           (unsigned int)s_q_max[p], (unsigned int)caps[p]);
   }
   printf("DEFER Logger min_free=%u/8\r\n", (unsigned int)logger_defer_min);
-  printf("POOL 1 min_free=%u/16\r\n", (unsigned int)QF_getPoolMin(1U));
-  printf("POOL 2 min_free=%u/12\r\n", (unsigned int)QF_getPoolMin(2U));
+  printf("POOL 1 min_free=%u/24\r\n", (unsigned int)QF_getPoolMin(1U));
+  printf("POOL 2 min_free=%u/16\r\n", (unsigned int)QF_getPoolMin(2U));
   printf("LOST lines=%lu logs=%lu\r\n",
          (unsigned long)s_lost_lines, (unsigned long)s_lost_logs);
 }
