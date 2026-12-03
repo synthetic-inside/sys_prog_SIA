@@ -155,26 +155,39 @@ void __attribute__((naked)) rtos_pendsv_switch(void)
   );
 }
 
-/* Wokwi STM32F103 does not trigger PendSV on SCB->ICSR PENDSVSET.
- * Bridge yields through EXTI0 (immediate if software-triggerable) with
- * guaranteed fallback inside SysTick_Handler -> rtos_pendsv_switch tail-chain. */
+/* Wokwi STM32F103 does not trigger PendSV on SCB->ICSR PENDSVSET, and its
+ * EXTI->SWIER triggers EXTI0 synchronously before advancing PC past the store.
+ * Dedicated trigger + stacked-PC fixup in EXTI0_IRQHandler gives sub-us yields
+ * on both Wokwi and real STM32F103 silicon, with SysTick/EXTI15_10 tail-chain. */
+void __attribute__((naked)) rtos_trigger_exti0(void);
+void __attribute__((naked)) rtos_trigger_exti0(void)
+{
+  __asm volatile (
+    " .syntax unified          \n"
+    " .global rtos_swier_insn  \n"
+    " .global rtos_swier_next  \n"
+    " ldr  r0, =0x40010400     \n" /* EXTI base */
+    " movs r1, #1              \n"
+    "rtos_swier_insn:          \n"
+    " str  r1, [r0, #16]       \n" /* EXTI->SWIER = EXTI_SWIER_SWIER0 */
+    "rtos_swier_next:          \n"
+    " bx   lr                  \n"
+    " .ltorg                   \n"
+  );
+}
+
 void rtos_request_yield_from_isr(void)
 {
   g_pendsv_pending = 1U;
-  EXTI->SWIER      = EXTI_SWIER_SWIER0;
-  NVIC->ISPR[0]    = (1UL << EXTI0_IRQn);
 }
 
 void __wrap_vPortYield(void);
 void __wrap_vPortYield(void)
 {
   g_pendsv_pending = 1U;
-  EXTI->SWIER      = EXTI_SWIER_SWIER0;
-  NVIC->ISPR[0]    = (1UL << EXTI0_IRQn);
-  __DSB();
-  __ISB();
   if ((g_sched_started != 0U) && (__get_PRIMASK() == 0U) && (__get_IPSR() == 0U))
   {
+    rtos_trigger_exti0();
     while (g_pendsv_pending != 0U)
     {
       __NOP();
@@ -190,10 +203,7 @@ void __wrap_vPortExitCritical(void)
   if ((g_sched_started != 0U) && (g_pendsv_pending != 0U) &&
       (__get_PRIMASK() == 0U) && (__get_IPSR() == 0U))
   {
-    EXTI->SWIER   = EXTI_SWIER_SWIER0;
-    NVIC->ISPR[0] = (1UL << EXTI0_IRQn);
-    __DSB();
-    __ISB();
+    rtos_trigger_exti0();
     while (g_pendsv_pending != 0U)
     {
       __NOP();
@@ -245,40 +255,84 @@ void __attribute__((naked)) EXTI0_IRQHandler(void);
 void __attribute__((naked)) EXTI0_IRQHandler(void)
 {
   __asm volatile (
-    " .syntax unified            \n"
-    " .extern rtos_pendsv_switch \n"
-    " .extern g_pendsv_pending   \n"
-    " ldr  r0, =0x40010414       \n" /* EXTI->PR */
-    " movs r1, #1                \n"
-    " str  r1, [r0]              \n"
-    " ldr  r0, =0xE000E280       \n" /* NVIC->ICPR[0] */
-    " movs r1, #64               \n" /* 1 << EXTI0_IRQn (IRQ #6) */
-    " str  r1, [r0]              \n"
-    " mov  r1, lr                \n"
-    " ldr  r0, =0xFFFFFFF1       \n"
-    " cmp  r1, r0                \n"
-    " beq  1f                    \n"
-    " cpsid i                    \n"
-    " ldr  r0, =g_pendsv_pending \n"
-    " ldr  r1, [r0]              \n"
-    " cmp  r1, #0                \n"
-    " beq  2f                    \n"
-    " movs r1, #0                \n"
-    " str  r1, [r0]              \n"
-    " cpsie i                    \n"
+    " .syntax unified              \n"
+    " .extern rtos_pendsv_switch   \n"
+    " .extern g_pendsv_pending     \n"
+    " .extern rtos_swier_insn      \n"
+    " .extern rtos_swier_next      \n"
+    " ldr  r0, =0x40010414         \n" /* EXTI->PR */
+    " movs r1, #1                  \n"
+    " str  r1, [r0]                \n"
+    " ldr  r0, =0xE000E280         \n" /* NVIC->ICPR[0] */
+    " movs r1, #64                 \n" /* 1 << EXTI0_IRQn (IRQ #6) */
+    " str  r1, [r0]                \n"
+    " mov  r1, lr                  \n"
+    " ldr  r0, =0xFFFFFFF1         \n"
+    " cmp  r1, r0                  \n"
+    " beq  1f                      \n"
+    " mrs  r0, psp                 \n"
+    " ldr  r1, [r0, #24]           \n"
+    " ldr  r2, =rtos_swier_insn    \n"
+    " movs r3, #1                  \n"
+    " bics r2, r3                  \n"
+    " cmp  r1, r2                  \n"
+    " bne  0f                      \n"
+    " ldr  r2, =rtos_swier_next    \n"
+    " bics r2, r3                  \n"
+    " str  r2, [r0, #24]           \n"
+    "0:                            \n"
+    " cpsid i                      \n"
+    " ldr  r0, =g_pendsv_pending   \n"
+    " ldr  r1, [r0]                \n"
+    " cmp  r1, #0                  \n"
+    " beq  2f                      \n"
+    " movs r1, #0                  \n"
+    " str  r1, [r0]                \n"
+    " cpsie i                      \n"
     " ldr  r0, =rtos_pendsv_switch \n"
-    " bx   r0                    \n"
-    "2:                          \n"
-    " cpsie i                    \n"
-    "1:                          \n"
-    " bx   lr                    \n"
-    " .ltorg                     \n"
+    " bx   r0                      \n"
+    "2:                            \n"
+    " cpsie i                      \n"
+    "1:                            \n"
+    " bx   lr                      \n"
+    " .ltorg                       \n"
   );
 }
 
-void EXTI15_10_IRQHandler(void)
+uint32_t rtos_exti15_10_step(uint32_t exc_return);
+uint32_t rtos_exti15_10_step(uint32_t exc_return)
 {
   HAL_GPIO_EXTI_IRQHandler(BTN_EVENT_Pin);
+  uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
+  uint32_t need_switch = 0U;
+  if ((exc_return != 0xFFFFFFF1UL) && (g_pendsv_pending != 0U))
+  {
+    g_pendsv_pending = 0U;
+    need_switch      = 1U;
+  }
+  portCLEAR_INTERRUPT_MASK_FROM_ISR(prev);
+  return need_switch;
+}
+
+void __attribute__((naked)) EXTI15_10_IRQHandler(void)
+{
+  __asm volatile (
+    " .syntax unified              \n"
+    " .extern rtos_exti15_10_step  \n"
+    " .extern rtos_pendsv_switch   \n"
+    " mov  r0, lr                  \n"
+    " push {r0, lr}                \n"
+    " bl   rtos_exti15_10_step     \n"
+    " pop  {r1, r2}                \n"
+    " mov  lr, r2                  \n"
+    " cmp  r0, #0                  \n"
+    " bne  1f                      \n"
+    " bx   lr                      \n"
+    "1:                            \n"
+    " ldr  r0, =rtos_pendsv_switch \n"
+    " bx   r0                      \n"
+    " .ltorg                       \n"
+  );
 }
 
 void USART1_IRQHandler(void)
