@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Formal architectural dependency & QP/C principle checker (LR2 §4.5 & LR5 §4.4).
+"""Formal architectural dependency & QP/C principle checker (LR2 sec. 4.5 & LR5 sec. 4.4).
 
 Rules enforced:
 1. firmware/Devices/** must NOT include HAL/CMSIS/Core/Platform-board/App/RTOS headers.
 2. firmware/App/** (excluding bsp.c) must NOT include HAL/CMSIS/Core/Platform-board headers.
-3. firmware/App/** (excluding bsp.c) must NOT call FreeRTOS sync/delay APIs or HAL_Delay (LR5 §4.4).
+3. firmware/App/** (excluding bsp.c) must NOT call FreeRTOS sync/delay APIs or HAL_Delay (LR5 sec. 4.4).
 """
 
 from pathlib import Path

@@ -30,7 +30,7 @@ extern void     rtos_trace_queue_rx(void const *q, uint32_t waiting);
 #define configQUEUE_REGISTRY_SIZE                8
 #define configUSE_TIME_SLICING                   1
 
-/* Static allocation for QP/C Active Objects (LR5 §4.1 rule 8 & §5.5) */
+/* Static allocation for QP/C Active Objects (LR5 sec. 4.1 rule 8 & sec. 5.5) */
 #define configSUPPORT_STATIC_ALLOCATION          1
 #define configSUPPORT_DYNAMIC_ALLOCATION         1
 #define configTOTAL_HEAP_SIZE                    ((size_t)512)
@@ -73,7 +73,7 @@ extern void rtos_assert_failed(const char *file, int line);
 
 /* ARM_CM0 port exports SVC_Handler, PendSV_Handler, SysTick_Handler directly */
 
-/* Trace macros for AO preemption chronology & queue peak usage (LR5 §8.2 & §8.4) */
+/* Trace macros for AO preemption chronology & queue peak usage (LR5 sec. 8.2 & sec. 8.4) */
 extern void rtos_request_yield_from_isr(void);
 #define traceTASK_SWITCHED_IN()       rtos_trace_switch_in((uint32_t)(pxCurrentTCB->uxPriority))
 #define traceQUEUE_RECEIVE(pxQueue)   rtos_trace_queue_rx((pxQueue), (uint32_t)((pxQueue)->uxMessagesWaiting))

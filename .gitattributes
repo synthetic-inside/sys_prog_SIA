@@ -1,0 +1,15 @@
+# Enforce uniform LF line endings across all text files in the repository
+* text=auto eol=lf
+
+# Explicit binary formats (never perform line-ending conversion)
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.pdf  binary
+*.docx binary
+*.zip  binary
+*.elf  binary
+*.bin  binary
+*.hex  binary
+*.vcd  binary
+*.sr   binary

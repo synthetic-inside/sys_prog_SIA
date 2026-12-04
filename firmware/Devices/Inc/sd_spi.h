@@ -7,7 +7,7 @@
 
 #define SD_BLOCK_SIZE   512U
 
-/* Standard SD SPI commands (SD Physical Layer Spec v8.00, §7.3.1.3) */
+/* Standard SD SPI commands (SD Physical Layer Spec v8.00, sec. 7.3.1.3) */
 #define SD_CMD0_GO_IDLE      0U
 #define SD_CMD8_SEND_IF_COND 8U
 #define SD_CMD17_READ_SINGLE 17U

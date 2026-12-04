@@ -1,5 +1,3 @@
-<!-- ТИТУЛЬНИЙ АРКУШ: буде додано при експорті звіту в PDF -->
-
 # Звіт з лабораторної роботи №5
 ## Реалізація вимог продукту на QP/C поверх FreeRTOS: активні об’єкти, керування ресурсами через події і порівняння трьох підходів
 
@@ -43,7 +41,7 @@ DEPENDENCY & QP/C PRINCIPLE CHECK PASSED: 0 forbidden HAL/FreeRTOS/blocking call
 
 - **Усі 6 машин станів** (включно з ієрархічною машиною `AO_Controller` із суперстаном `Controller_active` і підстанами `unlocked / armed / alarm` та 5 машин із ≥ 2 станами): [`docs/statecharts/all_statecharts.puml`](statecharts/all_statecharts.puml). Усі імена станів і сигналів 1-в-1 збігаються з кодом (`ao_*.c`, `app_ao.h`).
 - **Діаграма послідовності для фрагмента S3** (витіснення `AO_Display (1)` задачами `AO_Sensor (4)`, `AO_Bus (5)` та `AO_Controller (6)` при приході `SENSOR_TICK_SIG` і `BUTTON_SIG`): [`docs/statecharts/s3_sequence.puml`](statecharts/s3_sequence.puml).
-- **Запис логічного аналізатора S1–S3:** `docs/captures/lr5_qpc.vcd` (20.9 МБ, канали `PROBE0..PROBE2` = 3-бітний пріоритет активного AO `0..6`, `PROBE3` = тік `QTIMEEVT_TICK_FROM_ISR`).
+- **Запис логічного аналізатора S1–S3:** повний файл `lr5_qpc.vcd` (20.9 МБ, канали `PROBE0..PROBE2` = 3-бітний пріоритет активного AO `0..6`, `PROBE3` = тік `QTIMEEVT_TICK_FROM_ISR`) виключено з Git через `.gitignore` через розмір і зберігається в зовнішньому архіві разом із відеодемонстрацією.
 
 ---
 
@@ -135,11 +133,8 @@ DEPENDENCY & QP/C PRINCIPLE CHECK PASSED: 0 forbidden HAL/FreeRTOS/blocking call
 
 ---
 
-## 7. Відеозвіт (сценарій 3–4 хв)
+## 7. План відеодемонстрації (1.5–2 хв)
 
-**Посилання на Google Drive:** `[TODO: вставити посилання на відео ЛР5]`
-
-1. *(0:00–0:30)* Представлення (ім’я, курс, група), запуск `BOOT arch=qpc_freertos lab=LR5 git=02bc092`, показ `python tools/check_deps.py` (`0` порушень).
-2. *(0:30–1:45)* Порівняння `lab3` (`340 мс`), `lab4` (`8.02 мс`, `i2c_to=51`, `qlog_drop=12`) і `lab5` (`0.44 мс`, `0` таймаутів I²C, `LOST logs=0`) у сценарії `S3` із натисканням червоної кнопки `EVENT`.
-3. *(1:45–2:45)* Показ `S3 RESULTS`: `STATS`, `TASKS`, `STACK`, `QSTAT` (`DEFER Logger min_free=4/8`, `POOL 1 min_free=8/32`, `LOST=0`) та `FAULT I2C` (`157 мкс`, `owner=AO_Bus`).
-4. *(2:45–3:30)* Відкриття `docs/captures/lr5_qpc.vcd` у PulseView: хронологія витіснення AO (`PROBE0..PROBE2` = пріоритети 1..6) зіставлена з `docs/statecharts/s3_sequence.puml`.
+1. *(0:00–0:20)* Представлення, показ `python tools/check_deps.py` (`0` порушень, `0` м’ютексів у `App/`) та запуск `firmware-lab5` (`BOOT arch=qpc_freertos lab=LR5 git=02bc092`).
+2. *(0:20–1:15)* Проходження `S1 → S2 → FAULT I2C (157 мкс, owner=AO_Bus) → LOG → S3`: кліки по `EVENT` у `S3` (реакція **`0.24–0.44 мс`** — у 18× швидше за ЛР4 і у 768× швидше за ЛР3!).
+3. *(1:15–1:50)* Показ `S3 RESULTS` (`STATS`, `TASKS`, `STACK`, `QSTAT`: `DEFER Logger min_free=4/8`, `POOL 1 min_free=8/32`, `LOST lines=0 logs=0`, `=== BENCH DONE ===`) і короткий висновок порівняння трьох підходів.

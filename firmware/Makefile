@@ -65,7 +65,7 @@ USER_SOURCES := \
 	App/qp/ao_display.c \
 	App/qp/bsp.c
 
-# Note: qf_actq.c is intentionally excluded because FreeRTOS queues implement AO queues (LR5 §7.5)
+# Note: qf_actq.c is intentionally excluded because FreeRTOS queues implement AO queues (LR5 sec. 7.5)
 QP_QF_SRCS := \
 	qep_hsm.c qep_msm.c qf_act.c qf_defer.c qf_dyn.c \
 	qf_mem.c qf_ps.c qf_qact.c qf_qeq.c qf_qmact.c qf_time.c

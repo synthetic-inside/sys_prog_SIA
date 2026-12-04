@@ -13,8 +13,11 @@ firmware/build/
 *.gcno
 coverage/
 
-# Wokwi temporary capture (keep verified captures explicitly named in docs/captures/)
+# Wokwi temporary and large multi-megabyte VCD captures
+# (compact LR1/LR2 captures remain tracked; large LR4/LR5 VCDs are archived externally)
 docs/captures/wokwi.vcd
+docs/captures/lr4_freertos.vcd
+docs/captures/lr5_qpc.vcd
 wokwi.vcd
 
 # IDE / OS junk

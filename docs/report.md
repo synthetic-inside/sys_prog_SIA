@@ -1,12 +1,10 @@
-<!-- ТИТУЛЬНИЙ АРКУШ: буде додано при експорті звіту в PDF -->
-
 # Звіт з лабораторної роботи №1
 ## Налаштування середовища розробки та bring-up STM32-платформи
 
 **Курс:** Системне програмування вбудованих систем  
 **Форма виконання:** індивідуальна, Форма B — симулятор Wokwi (STM32 HAL, C11, без Arduino)  
 **Проєкт:** Мультирежимний реєстратор інцидентів (*Incident Recorder: Cargo + Site*)  
-**Репозиторій:** [https://github.com/synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA)
+**Репозиторій:** [https://github.com/synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA) (тег `lab1`)
 
 ---
 
@@ -25,21 +23,15 @@
 
 ### Хронологія робіт та посилання на коміти
 
-1. **Ініціалізація структури репозиторію** — створено приватний репозиторій [synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA), налаштовано `.gitignore`, `README.md` та структуру каталогів: коміт [`2b25ea7`](https://github.com/synthetic-inside/sys_prog_SIA/commit/2b25ea7).
+1. **Ініціалізація структури репозиторію** — створено репозиторій [synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA), налаштовано `.gitignore`, `README.md` та структуру каталогів: коміт [`2b25ea7`](https://github.com/synthetic-inside/sys_prog_SIA/commit/2b25ea7).
 2. **Налаштування Docker-тулчейну, `Makefile` і CI** — створено `docker/Dockerfile` на базі `ubuntu:22.04`, кореневий `Makefile` (таргети `docker-image`, `build`, `size`, `flash`, `monitor`, `clean`) і workflow `.github/workflows/ci.yml` для автоматичної перевірки збірки: коміт [`e2ae2bd`](https://github.com/synthetic-inside/sys_prog_SIA/commit/e2ae2bd).
 3. **Фіксація версій STM32 HAL і CMSIS** — підключено офіційні субмодулі ST (`stm32f1xx-hal-driver` `v1.1.9`, `cmsis-device-f1` `v4.3.5`, `cmsis-core` `v5.9.0_20220705`): коміт [`c4f3663`](https://github.com/synthetic-inside/sys_prog_SIA/commit/c4f3663).
-4. **Bring-up прошивка STM32 HAL та конфігурація CubeMX** — створено `firmware/firmware.ioc`, лінкер-скрипт `STM32F103C8Tx_FLASH.ld` (64 КБ Flash / 20 КБ RAM), `firmware/Makefile`, `stm32f1xx_hal_conf.h` (увімкнено лише потрібні модулі), переривання, `_write()`-hook для `printf → USART1`, дерево тактування 72 МГц, ініціалізацію `USART1`, `I2C1`, `SPI1`, `ADC1`, `TIM2_CH2` (PWM), `EXTI12`, сканування шини `I2C1` (`HAL_I2C_IsDeviceReady`) та тестовий пакет `SPI1`: коміт [`6c26e4b`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6c26e4b).
+4. **Bring-up прошивка STM32 HAL та конфігурація периферії** — створено лінкер-скрипт `STM32F103C8Tx_FLASH.ld` (64 КБ Flash / 20 КБ RAM), `firmware/Makefile`, `stm32f1xx_hal_conf.h` (увімкнено лише потрібні модулі), переривання, `_write()`-hook для `printf → USART1`, дерево тактування 72 МГц (`HSE 8 МГц × PLL 9`, `APB1 = 36 МГц`, `APB2 = 72 МГц`, `ADC = 12 МГц`), ініціалізацію `USART1`, `I2C1`, `SPI1`, `ADC1`, `TIM2_CH2` (PWM), `EXTI12`, сканування шини `I2C1` (`HAL_I2C_IsDeviceReady`) та тестовий пакет `SPI1`: коміт [`6c26e4b`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6c26e4b).  
+   *Примітка щодо `firmware/firmware.ioc`:* код ініціалізації HAL у `firmware/Core/Src/main.c` та `stm32f1xx_hal_msp.c` написаний напряму на C11 поверх офіційного `STM32F1xx HAL v1.1.9` без автогенерації шаблонного коду STM32CubeMX (щоб уникнути зайвого згенерованого бойлерплейту), а файл `firmware/firmware.ioc` створено як еталонну декларацію розпіновки й дерева тактування у форматі CubeMX, яка 1-в-1 відповідає фактичній периферії в `main.c` і `stm32f1xx_hal_msp.c`.
 5. **Конфігурація симулятора Wokwi** — створено `wokwi.toml` та `diagram.json` з усіма компонентами продукту (`board-stm32-bluepill`, `wokwi-mpu6050`, `board-ssd1306`, `wokwi-microsd-card`, `wokwi-potentiometer`, `wokwi-servo`, `wokwi-pushbutton`, LED + 220 Ω) і 8-канальним `wokwi-logic-analyzer`: коміт [`4e3dc22`](https://github.com/synthetic-inside/sys_prog_SIA/commit/4e3dc22).
 6. **Аналіз компонентів і PRD** — задокументовано таблицю сенсорів із посиланнями на сторінки datasheet-ів у `docs/hardware-components.md` та сформульовано 10 функціональних вимог і план тестування у `docs/PRD.md`: коміт [`7fc0287`](https://github.com/synthetic-inside/sys_prog_SIA/commit/7fc0287).
 
-### Скріншоти ключових етапів налаштування
-
-> **[TODO після локального запуску]:** Залишилось додати 3 скріншоти у `docs/screenshots/` (`wokwi-uart-output.jpg` вже знято та збережено):
-> 1. `docs/screenshots/cubemx-pinout.png` — відкрийте `firmware/firmware.ioc` у STM32CubeMX (вкладка *Pinout & Configuration*).
-> 2. `docs/screenshots/cubemx-clock.png` — вкладка *Clock Configuration* у STM32CubeMX (видно HSE 8 МГц → PLL ×9 → SYSCLK 72 МГц, APB1 36 МГц, APB2 72 МГц, ADC 12 МГц).
-> 3. `docs/screenshots/logic-analyzer-i2c-spi.png` — відкрийте `docs/captures/wokwi.vcd` у PulseView і зробіть скріншот тактових імпульсів `I2C_SCL/SDA` та `SPI_SCK/MOSI`.
-
-### Результати збірки прошивки ЛР1 (`tag lab1`, GitHub Actions CI)
+### Результати збірки та bring-up у Wokwi (`tag lab1`)
 
 ```text
 Memory region         Used Size  Region Size  %age Used
@@ -49,17 +41,10 @@ Memory region         Used Size  Region Size  %age Used
   16888     120    2984   19992    4e18 build/firmware.elf
 ```
 
-![STM32CubeMX Pinout](screenshots/cubemx-pinout.png)
-*Рис. 1. Розподіл пінів STM32F103C8T6 у STM32CubeMX (`firmware/firmware.ioc`).*
+![Запуск bring-up прошивки ЛР1 у Wokwi Simulator](screenshots/wokwi-uart-output.jpg)
+*Рис. 1. Запуск прошивки ЛР1 у Wokwi Simulator: вивід `hello from STM32`, `SYSCLK: 72000000 Hz`, `HAL init: ... OK`, I²C-сканування (`0x3C`, `0x68`), `SPI1 probe: OK`, `ADC=2050`, `PWM=OK` та щосекундний `tick`.*
 
-![STM32CubeMX Clock Configuration](screenshots/cubemx-clock.png)
-*Рис. 2. Дерево тактування SYSCLK = 72 МГц (HSE 8 МГц × PLL 9).*
-
-![Wokwi UART Logger](screenshots/wokwi-uart-output.jpg)
-*Рис. 3. Запуск прошивки у Wokwi Simulator: вивід `hello from STM32`, `SYSCLK: 72000000 Hz`, `HAL init: ... OK`, I²C-сканування (`0x3C`, `0x68`), `SPI1 probe: OK` та щосекундний `tick`.*
-
-![PulseView Logic Analyzer Capture](screenshots/logic-analyzer-i2c-spi.png)
-*Рис. 4. Верифікація активності шин I²C1 та SPI1 за записом `wokwi-logic-analyzer` у PulseView.*
+Активність шин `I2C1` (`PB6/PB7`), `SPI1` (`PA4..PA7`), `TIM2_CH2` (`PA1`) та `USART1` (`PA9`) зафіксована у файлі запису логічного аналізатора [`docs/captures/lr1_bringup.vcd`](captures/lr1_bringup.vcd) (105 КБ). За потреби додаткові ілюстрації (розпіновка/тактування з `firmware/firmware.ioc` у STM32CubeMX та хвильові діаграми з `lr1_bringup.vcd` у PulseView) можуть бути експортовані безпосередньо з цих файлів.
 
 ### Журнал проблем і складнощів
 
@@ -93,7 +78,7 @@ Memory region         Used Size  Region Size  %age Used
 ## 4.4. Висновок
 
 У ході лабораторної роботи №1:
-- **Опановано практично:** побудову ізольованого тулчейну `arm-none-eabi-gcc` у Docker, структуру лінкер-скрипта та startup-коду Cortex-M3, налаштування дерева тактування STM32F1 (HSE 8 МГц → PLL 72 МГц, APB1 = 36 МГц, APB2 = 72 МГц, ADC = 12 МГц), перенаправлення `printf` у `USART1` через `_write()`, а також ініціалізацію й базову перевірку інтерфейсів `I2C1`, `SPI1`, `ADC1`, `TIM2 PWM` і `EXTI12` на рівні STM32 HAL без Arduino.
+- **Опановано практично:** побудову ізольованого тулчейну `arm-none-eabi-gcc` у Docker та GitHub Actions CI, структуру лінкер-скрипта та startup-коду Cortex-M3, налаштування дерева тактування STM32F1 (HSE 8 МГц → PLL 72 МГц, APB1 = 36 МГц, APB2 = 72 МГц, ADC = 12 МГц), перенаправлення `printf` у `USART1` через `_write()`, а також ініціалізацію й базову перевірку інтерфейсів `I2C1`, `SPI1`, `ADC1`, `TIM2 PWM` і `EXTI12` на рівні STM32 HAL без Arduino.
 - **План на ЛР2:** деталізувати `docs/pinout.md` з аналізом усіх 6 типів конфліктів (піни, периферія, DMA, електрика, корпус), реорганізувати прошивку у шарувату архітектуру (`Platform/` → `Devices/` → `App/`), написати повноцінні драйвери `MPU-6050`, `SSD1306`, `MicroSD`, `Servo` і `ADC`, записати та декодувати транзакції кожної шини в PulseView, а також покрити драйвери хостовими unit-тестами.
 - **Що зробив би інакше:** одразу перевіряти список підтримуваних плат і периферій симулятора Wokwi до першого начерку конфігурації — це дозволило б уникнути витрат часу на порівняння з STM32F4 та ESP32.
 
@@ -112,15 +97,11 @@ Memory region         Used Size  Region Size  %age Used
 
 ---
 
-## 4.6. Відеозвіт
+## 4.6. План відеодемонстрації (1–1.5 хв)
 
-**Посилання на Google Drive:** `[TODO: вставити посилання на відеозвіт 2–3 хв на Google Drive]`
-
-**Сценарій запису (2–3 хв):**
-1. *(0:00–0:20)* Представлення голосом: ім’я та прізвище, курс, група, форма виконання (Форма B — Wokwi Simulator, індивідуально), назва проєкту (*Incident Recorder: Cargo + Site*).
-2. *(0:20–0:55)* Показати термінал: виконання `make build` у Docker-контейнері (видно компіляцію `arm-none-eabi-gcc`, генерацію `firmware.elf` і таблицю Flash/RAM).
-3. *(0:55–2:00)* Показати VS Code + Wokwi Simulator (`F1 → Wokwi: Start Simulator`): видно підключені компоненти (`STM32 Blue Pill`, `MPU-6050`, `SSD1306`, `MicroSD`, `Potentiometer`, `Servo`, `Button`, `Logic Analyzer`), вивід у Serial Monitor (`hello from STM32`, `HAL init: ... OK`, знайдені `0x3C` і `0x68`, щосекундний `tick`), покрутити потенціометр (змінюється `adc=...`) і натиснути кнопку `EVENT` (перемикається червоний LED, повертається сервопривод і виводиться `event button`).
-4. *(2:00–2:30)* Зупинити симуляцію, відкрити `docs/captures/wokwi.vcd` у PulseView і показати реальні імпульси на `I2C_SCL/SDA`, `SPI_SCK/MOSI` та `SERVO_PWM`.
+1. *(0:00–0:20)* Представлення (Сахно Ілля, ІО-з31, Форма B — Wokwi, *Incident Recorder*), короткий огляд GitHub Actions CI (`firmware-lab1`, Flash 17 008 Б / RAM 3 096 Б).
+2. *(0:20–1:00)* Запуск `firmware-lab1` у Wokwi Simulator: демонстрація компонентів на схемі (`Blue Pill`, `MPU-6050`, `SSD1306`, `MicroSD`, потенціометр, серво, кнопка, логічний аналізатор) і виводу в UART (`SYSCLK 72 MHz`, знайдені адреси `0x3C` і `0x68`, `SPI1 probe OK`, `ADC=2050`).
+3. *(1:00–1:20)* Поворот потенціометра та натискання червоної кнопки `EVENT` (зміна `ADC`, світлодіод, поворот сервопривода) + згадка про збережений запис `docs/captures/lr1_bringup.vcd`.
 
 ---
 

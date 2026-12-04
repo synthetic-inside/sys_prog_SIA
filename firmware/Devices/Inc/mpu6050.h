@@ -25,11 +25,11 @@ typedef struct {
 } mpu6050_raw_t;
 
 typedef struct {
-  int32_t ax_mg;     /* milli-g (±2g range: 16384 LSB/g)       */
+  int32_t ax_mg;     /* milli-g (+/-2g range: 16384 LSB/g)     */
   int32_t ay_mg;
   int32_t az_mg;
   int32_t temp_mc;   /* milli-degC: (raw/340 + 36.53) * 1000   */
-  int32_t gx_mdps;   /* milli-deg/s (±250 dps: 131 LSB/dps)    */
+  int32_t gx_mdps;   /* milli-deg/s (+/-250 dps: 131 LSB/dps)  */
   int32_t gy_mdps;
   int32_t gz_mdps;
 } mpu6050_data_t;

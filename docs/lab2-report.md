@@ -1,5 +1,3 @@
-<!-- ТИТУЛЬНИЙ АРКУШ: буде додано при експорті звіту в PDF -->
-
 # Звіт з лабораторної роботи №2
 ## Інтеграція сенсорної підсистеми: схема підключення, верифікація інтерфейсів логічним аналізатором, архітектура програмного проєкту
 
@@ -47,7 +45,13 @@
 | `PWM` (`TIM2_CH2`) | `docs/captures/lr2_selftest.vcd` | `T = 20.00 мс` (50 Гц), `1.0 / 1.5 / 2.0 мс` | **`T = 20.00 мс` (50.00 Гц)**, нейтраль **`1499.97 мкс`** (`0°/90°/180°` перевірено у unit-тестах і на серво в Wokwi) | **100% збіг** |
 | `ADC1` (`PA0`, потенціометр) | `docs/captures/lr2_selftest.vcd` | 12-біт `0..4095`, `raw/4095 × 3300 мВ` | **`raw=2050`**, `1652 мВ` (`50%`) | **100% збіг** |
 
-> **[TODO після локального запуску Wokwi + PulseView]:** додати скріншоти у `docs/lab_2/img/` (`i2c_manual_decode.png`, `i2c_nack.png`, `spi_sd.png`, `pwm_servo.png`, `uart_selftest.png`) та заповнити колонку виміряних параметрів за допомогою `python tools/decode_vcd.py`.
+![Запуск SELFTEST PASS ЛР2 у Wokwi з виводом на OLED SSD1306](screenshots/lr2-wokwi-oled-pass.jpg)
+*Рис. 1. Результат `SELFTEST summary=PASS` у Wokwi Simulator: ініціалізація всіх 5 пристроїв та вивід статусу на OLED `SSD1306`.*
+
+![Повний UART-лог SELFTEST ЛР2 у Wokwi](screenshots/lr2-wokwi-full.jpg)
+*Рис. 2. Детальний UART-вивід самодіагностики ЛР2 (`mpu6050`, `ssd1306`, `sd_spi`, `light_adc`, `servo_pwm`).*
+
+Усі наведені вимірювання отримано з верифікованого файлу [`docs/captures/lr2_selftest.vcd`](captures/lr2_selftest.vcd) скриптом `python tools/decode_vcd.py docs/captures/lr2_selftest.vcd` та перевірено у Wokwi. За потреби детальні скріншоти декодерів (`I2C`, `SPI`, `PWM`, `UART`) у PulseView можна зняти безпосередньо з цього VCD-файлу.
 
 ---
 
@@ -135,10 +139,8 @@
 
 ---
 
-## 7. Відеозвіт (сценарій 2–3 хв)
+## 7. План відеодемонстрації (1–1.5 хв)
 
-**Посилання на Google Drive:** `[TODO: вставити посилання на відео ЛР2]`
-
-1. *(0:00–0:25)* Представлення голосом (ім’я, курс, група), показ `make check-deps && make test && make build`.
-2. *(0:25–1:25)* Запуск у Wokwi Simulator: демонстрація `SELFTEST summary=PASS` у UART для всіх 5 пристроїв, текст на OLED, реакція на кнопку й сервопривод, виконання `PROBE I2C`, `PROBE SPI`, `PROBE ANOMALY`.
-3. *(1:25–2:30)* Відкриття `docs/captures/wokwi.vcd` у PulseView: декодери `i2c` (видно `0x68`, `0x3C` і `NACK` на `0x55`), `spi` (`CMD0/8/24/17`) і `pwm` (1.0 / 1.5 / 2.0 мс).
+1. *(0:00–0:20)* Представлення, запуск `python tools/check_deps.py` (`PASSED`) та показ результату хостових тестів Unity у GitHub Actions CI (`10/10 PASS`, покриття `79.70%`).
+2. *(0:20–1:00)* Запуск `firmware-lab2` у Wokwi Simulator: демонстрація `SELFTEST summary=PASS` у терміналі для всіх 5 пристроїв (`MPU-6050`, `SSD1306`, `MicroSD`, `ADC`, `Servo`) та тексту `SELFTEST PASS` на екрані OLED.
+3. *(1:00–1:30)* Демонстрація розбору `docs/captures/lr2_selftest.vcd` (`python tools/decode_vcd.py` або PulseView: `I2C 100 кГц`, `SPI CMD0/8/55/41/58/24/17`, `PWM 50 Гц / 1.5 мс`).

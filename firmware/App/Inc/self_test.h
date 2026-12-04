@@ -31,7 +31,7 @@ bool self_test_run(mpu6050_t *mpu, ssd1306_t *oled, sd_spi_t *sd,
                    light_sensor_t *light, servo_t *servo,
                    self_test_report_t *out);
 
-/* Deliberate I2C anomaly probe (NACK on unused address 0x55) for LR2 §4.4 */
+/* Deliberate I2C anomaly probe (NACK on unused address 0x55) for LR2 sec. 4.4 */
 bus_status_t self_test_trigger_i2c_nack_anomaly(const bus_i2c_t *i2c);
 
 #endif /* SELF_TEST_H */

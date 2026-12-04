@@ -1,5 +1,3 @@
-<!-- ТИТУЛЬНИЙ АРКУШ: буде додано при експорті звіту в PDF -->
-
 # Звіт з лабораторної роботи №4
 ## Реалізація вимог продукту на FreeRTOS: перехід від super loop до задач ОС і кількісне порівняння підходів
 
@@ -24,7 +22,7 @@
 - `configSUPPORT_STATIC_ALLOCATION = 1`: вмикає статичне виділення для `IDLE` та готує ядро до порту QP/C у ЛР5.
 - `configCHECK_FOR_STACK_OVERFLOW = 2`, `configUSE_MALLOC_FAILED_HOOK = 1`, `configGENERATE_RUN_TIME_STATS = 1` (`DWT->CYCCNT`), `configUSE_TICK_HOOK = 1`: повна діагностика стеків, heap і завантаження CPU.
 - **Порт `ARM_CM0` (`PRIMASK`) + `EXTI0` PendSV-трамплін (`stm32f1xx_it.c`) та DWT/RTOS timebase (`stm32f1xx_hal_timebase_tim.c`):** забезпечує стабільне витісняльне перемикання контексту в емуляторі Wokwi STM32F103 при повній сумісності з реальним апаратним STM32F103.
-- `traceTASK_SWITCHED_IN()`: виводить 3-бітний код пріоритету активної задачі на `PROBE0..PROBE2` для спостереження витіснення у PulseView (`docs/captures/lr4_freertos.vcd`, 2.00M семплів).
+- `traceTASK_SWITCHED_IN()`: виводить 3-бітний код пріоритету активної задачі на `PROBE0..PROBE2` для спостереження витіснення у PulseView (повний VCD-запис `lr4_freertos.vcd`, 31.6 МБ / 2.00M семплів, виключено з Git через `.gitignore` через розмір і зберігається в зовнішньому архіві разом із відеозвітом).
 
 ---
 
@@ -105,10 +103,8 @@
 
 ---
 
-## 6. Відеозвіт (сценарій 2–3 хв)
+## 6. План відеодемонстрації (1.5–2 хв)
 
-**Посилання на Google Drive:** `[TODO: вставити посилання на відео ЛР4]`
-
-1. *(0:00–0:30)* Представлення, порівняння запуску `lab3` (super loop) і `lab4` (FreeRTOS) у сценарії `S3` з натисканням `btn1`.
-2. *(0:30–1:30)* Демонстрація результатів `S1–S3`, `TASKS`, `STACK`, `OS_TEST PRIO_INV` та `OS_TEST QFULL` у терміналі Wokwi.
-3. *(1:30–2:30)* Відкриття `docs/captures/lr4_freertos.vcd` у PulseView: демонстрація витіснення задач за 3-бітним кодом пріоритету на `PROBE0..PROBE2`.
+1. *(0:00–0:20)* Представлення, запуск `firmware-lab4` у Wokwi (`BOOT arch=freertos lab=LR4 git=7b1b8e3`, `selftest=PASS`).
+2. *(0:20–1:15)* Авто-бенчмарк `S1 → S2 → S3`: натискання червоної кнопки `EVENT` у `S3` (миттєві рядки `EVT ... btn_react`, підсумок `btn_latency avg=2.39 мс / max=8.02 мс` — у 42× швидше за ЛР3) і показ `TASKS`, `STACK`, `HEAP`, `i2c_to=51`, `qlog_drop=12`.
+3. *(1:15–1:45)* Показ `OS_TEST PRIO_INV` (`BINARY_SEM_NO_PI → MUTEX_WITH_PI`), `OS_TEST QFULL` (`sent=32 dropped=24`) та завершення `=== BENCH DONE ===`.

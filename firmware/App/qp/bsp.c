@@ -38,7 +38,7 @@ static perf_stat_t   st_oled        = { .name = "oled" };
 static perf_stat_t   st_tick_hook   = { .name = "tick_hook" };
 static perf_jitter_t jt_imu;
 
-/* AO queue max-fill tracking via FreeRTOS traceQUEUE_RECEIVE (LR5 §8.4) */
+/* AO queue max-fill tracking via FreeRTOS traceQUEUE_RECEIVE (LR5 sec. 8.4) */
 static QActive *s_ao_reg[QF_MAX_ACTIVE + 1U];
 static uint8_t  s_q_max[QF_MAX_ACTIVE + 1U];
 
