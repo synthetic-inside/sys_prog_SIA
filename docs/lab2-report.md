@@ -139,7 +139,9 @@
 
 ---
 
-## 7. План відеодемонстрації (1–1.5 хв)
+## 7. Відеодемонстрація
+
+**Посилання на Google Диск (файл `Lab 2.mkv`):** [https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh](https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh)
 
 1. *(0:00–0:20)* Представлення, запуск `python tools/check_deps.py` (`PASSED`) та показ результату хостових тестів Unity у GitHub Actions CI (`10/10 PASS`, покриття `79.70%`).
 2. *(0:20–1:00)* Запуск `firmware-lab2` у Wokwi Simulator: демонстрація `SELFTEST summary=PASS` у терміналі для всіх 5 пристроїв (`MPU-6050`, `SSD1306`, `MicroSD`, `ADC`, `Servo`) та тексту `SELFTEST PASS` на екрані OLED.

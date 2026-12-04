@@ -133,7 +133,9 @@ DEPENDENCY & QP/C PRINCIPLE CHECK PASSED: 0 forbidden HAL/FreeRTOS/blocking call
 
 ---
 
-## 7. План відеодемонстрації (1.5–2 хв)
+## 7. Відеодемонстрація
+
+**Посилання на Google Диск (файл `Lab 5.mkv`):** [https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh](https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh)
 
 1. *(0:00–0:20)* Представлення, показ `python tools/check_deps.py` (`0` порушень, `0` м’ютексів у `App/`) та запуск `firmware-lab5` (`BOOT arch=qpc_freertos lab=LR5 git=02bc092`).
 2. *(0:20–1:15)* Проходження `S1 → S2 → FAULT I2C (157 мкс, owner=AO_Bus) → LOG → S3`: кліки по `EVENT` у `S3` (реакція **`0.24–0.44 мс`** — у 18× швидше за ЛР4 і у 768× швидше за ЛР3!).

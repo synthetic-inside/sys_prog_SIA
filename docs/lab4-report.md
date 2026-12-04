@@ -103,7 +103,9 @@
 
 ---
 
-## 6. План відеодемонстрації (1.5–2 хв)
+## 6. Відеодемонстрація
+
+**Посилання на Google Диск (файл `Lab 4.mkv`):** [https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh](https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh)
 
 1. *(0:00–0:20)* Представлення, запуск `firmware-lab4` у Wokwi (`BOOT arch=freertos lab=LR4 git=7b1b8e3`, `selftest=PASS`).
 2. *(0:20–1:15)* Авто-бенчмарк `S1 → S2 → S3`: натискання червоної кнопки `EVENT` у `S3` (миттєві рядки `EVT ... btn_react`, підсумок `btn_latency avg=2.39 мс / max=8.02 мс` — у 42× швидше за ЛР3) і показ `TASKS`, `STACK`, `HEAP`, `i2c_to=51`, `qlog_drop=12`.

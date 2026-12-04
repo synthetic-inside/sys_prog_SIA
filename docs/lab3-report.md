@@ -131,7 +131,9 @@ cat firmware/build/user/*.su | sort -t$'\t' -k2 -n | tail -15
 
 ---
 
-## 9. План відеодемонстрації (1–1.5 хв)
+## 9. Відеодемонстрація
+
+**Посилання на Google Диск (файл `Lab 3.mkv`):** [https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh](https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh)
 
 1. *(0:00–0:20)* Представлення, запуск `firmware-lab3` у Wokwi (`BOOT arch=superloop lab=LR3`, `selftest=PASS`).
 2. *(0:20–1:10)* Проходження авто-бенчмарку `S1 → S2 → S3`: кліки по червоній кнопці `EVENT` під час `S3` і показ у терміналі різкої деградації (`btn_latency max = 340.45 мс`, `imu_jitter max = 387.82 мс`, `sd_write = 330 мс`).

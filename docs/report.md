@@ -97,7 +97,9 @@ Memory region         Used Size  Region Size  %age Used
 
 ---
 
-## 4.6. План відеодемонстрації (1–1.5 хв)
+## 4.6. Відеодемонстрація
+
+**Посилання на Google Диск (файл `Lab 1.mkv`):** [https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh](https://drive.google.com/drive/folders/1pJdhe9HEhXEzrkA_CeAx_CwLO4knvNAh)
 
 1. *(0:00–0:20)* Представлення (Сахно Ілля, ІО-з31, Форма B — Wokwi, *Incident Recorder*), короткий огляд GitHub Actions CI (`firmware-lab1`, Flash 17 008 Б / RAM 3 096 Б).
 2. *(0:20–1:00)* Запуск `firmware-lab1` у Wokwi Simulator: демонстрація компонентів на схемі (`Blue Pill`, `MPU-6050`, `SSD1306`, `MicroSD`, потенціометр, серво, кнопка, логічний аналізатор) і виводу в UART (`SYSCLK 72 MHz`, знайдені адреси `0x3C` і `0x68`, `SPI1 probe OK`, `ADC=2050`).
