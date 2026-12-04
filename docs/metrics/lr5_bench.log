@@ -1,0 +1,100 @@
+BOOT app=incident_recorder arch=qpc_freertos lab=LR5 git=02bc092 sysclk=72000000 boot_us=392165 selftest=PASS
+=== BENCH S1 (6s) ===
+OK SCENARIO=S1
+=== S1 RESULTS ===
+STAT name=bus_wait n=200 min_us=20573 avg_us=20581 max_us=20635
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=oled n=0 min_us=0 avg_us=0 max_us=0
+STAT name=tick_hook n=6095 min_us=18 avg_us=28 max_us=130
+JITTER task=imu n=203 min_us=19992 max_us=20000 missed=203
+UART overrun=0
+STACK used=600 reserved=1024
+HEAP free=0 min_ever_free=0 total=512
+Console         3759067         <1%
+Display         4805731         <1%
+IDLE            120367125               24%
+Logger          35281           <1%
+Bus             314888759               63%
+Controller      33725448                6%
+Sensor          20557573                4%
+
+STACK task=Console free_min_words=173
+STACK task=Display free_min_words=121
+STACK task=IDLE free_min_words=101
+STACK task=Logger free_min_words=155
+STACK task=Bus free_min_words=93
+STACK task=Controller free_min_words=151
+STACK task=Sensor free_min_words=90
+STACK task=MSP used=600 reserved=1024
+QUEUE Controller max_used=1/12
+QUEUE Bus max_used=1/12
+QUEUE Sensor max_used=3/12
+QUEUE Console max_used=1/12
+QUEUE Logger max_used=1/12
+QUEUE Display max_used=7/32
+DEFER Logger min_free=9/8
+POOL 1 min_free=21/32
+POOL 2 min_free=16/16
+LOST lines=0 logs=0
+=== BENCH S2 (6s) ===
+OK SCENARIO=S2
+=== S2 RESULTS ===
+STAT name=bus_wait n=195 min_us=20573 avg_us=20595 max_us=20799
+STAT name=btn_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=sd_write n=0 min_us=0 avg_us=0 max_us=0
+STAT name=oled n=33 min_us=14730 avg_us=14912 max_us=15139
+STAT name=tick_hook n=6119 min_us=18 avg_us=28 max_us=130
+JITTER task=imu n=198 min_us=11702 max_us=31711 missed=198
+UART overrun=0
+STATUS mode=CARGO seal=UNLOCKED inc=0 norm=1000 sc=S2
+FAULT iface=I2C st=-1 block_us=157 owner=AO_Bus
+LOG valid=0 crc_err=0 head=0
+=== BENCH S3 (12s) - PRESS RED EVENT BUTTON NOW! ===
+OK SCENARIO=S3
+EVT t_us=15531470 name=btn_react lat_us=275
+EVT t_us=15865343 name=btn_react lat_us=443
+EVT t_us=16197904 name=btn_react lat_us=239
+EVT t_us=16465271 name=btn_react lat_us=426
+EVT t_us=16764640 name=btn_react lat_us=378
+EVT t_us=17064417 name=btn_react lat_us=336
+=== S3 RESULTS ===
+STAT name=bus_wait n=390 min_us=19857 avg_us=20591 max_us=21098
+STAT name=btn_latency n=6 min_us=239 avg_us=349 max_us=443
+STAT name=cmd_latency n=0 min_us=0 avg_us=0 max_us=0
+STAT name=sd_write n=31 min_us=301373 avg_us=321760 max_us=357496
+STAT name=oled n=40 min_us=14853 avg_us=15124 max_us=15306
+STAT name=tick_hook n=12110 min_us=18 avg_us=29 max_us=134
+JITTER task=imu n=393 min_us=11571 max_us=36504 missed=393
+UART overrun=0
+STACK used=600 reserved=1024
+HEAP free=496 min_ever_free=232 total=512
+Console         20307418                1%
+Logger          211385335               10%
+Display         16775106                <1%
+IDLE            223137506               11%
+Bus             1374649275              69%
+Controller      48190472                2%
+Sensor          82552000                4%
+
+STACK task=Console free_min_words=165
+STACK task=Logger free_min_words=65
+STACK task=Display free_min_words=12
+STACK task=IDLE free_min_words=101
+STACK task=Controller free_min_words=49
+STACK task=Bus free_min_words=59
+STACK task=Sensor free_min_words=90
+STACK task=MSP used=600 reserved=1024
+QUEUE Controller max_used=1/12
+QUEUE Bus max_used=1/12
+QUEUE Sensor max_used=4/12
+QUEUE Console max_used=1/12
+QUEUE Logger max_used=3/12
+QUEUE Display max_used=25/32
+DEFER Logger min_free=4/8
+POOL 1 min_free=8/32
+POOL 2 min_free=15/16
+LOST lines=0 logs=0
+=== BENCH DONE ===

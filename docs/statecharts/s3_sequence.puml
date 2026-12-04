@@ -2,9 +2,9 @@
 title Scenario S3 Preemption & Resource-Owner Sequence (LR5 QP/C on FreeRTOS)
 
 participant "ISRs\n(Tick / EXTI)" as ISR
-participant "AO_Bus (6)\nI2C1 Owner" as Bus
-participant "AO_Sensor (5)" as Sensor
-participant "AO_Controller (4)" as Ctrl
+participant "AO_Controller (6)\nHSM Alarm Owner" as Ctrl
+participant "AO_Bus (5)\nI2C1 Owner" as Bus
+participant "AO_Sensor (4)" as Sensor
 participant "AO_Logger (2)\nSPI1 Owner" as Logger
 participant "AO_Display (1)" as Disp
 
@@ -12,30 +12,30 @@ activate Disp
 note over Disp : Low-prio OLED page refresh\nstarts BUS_REQ(page=0)
 Disp -> Bus : BUS_REQ_SIG (OLED page 0)
 activate Bus
-Bus --> Disp : BUS_DONE_SIG
+Bus --> Disp : BUS_DONE_SIG (~15.1 ms)
 deactivate Bus
 
 ISR -> Sensor : QTIMEEVT_TICK_FROM_ISR (SENSOR_TICK_SIG)
-note right of Sensor : Sensor (5) preempts Display (1) immediately!
+note right of Sensor : Sensor (4) preempts Display (1) immediately!
 activate Sensor
 Sensor -> Bus : BUS_REQ_SIG (MPU_READ)
 activate Bus
-note right of Bus : Bus (6) has highest prio:\nno priority inversion possible
-Bus --> Sensor : BUS_DONE_SIG (imu)
+note right of Bus : Bus (5) > all I2C clients (4, 3, 1):\nno priority inversion possible
+Bus --> Sensor : BUS_DONE_SIG (~20.6 ms)
 deactivate Bus
 Sensor -->> Ctrl : PUBLISH SAMPLE_READY_SIG
 Sensor -->> Disp : PUBLISH SAMPLE_READY_SIG
 deactivate Sensor
 
-ISR -> Ctrl : EXTI15_10 (t0: BUTTON_SIG)
+ISR -> Ctrl : EXTI15_10 (t0: BUTTON_SIG, 100 ms debounce)
 activate Ctrl
-note right of Ctrl : t1: LED_ALARM=1, servo(180 deg)\nlat = t1 - t0 (< 1 ms)
+note right of Ctrl : Controller (6) preempts even AO_Bus (5)!\nt1: LED_ALARM=1, servo(180 deg)\nmeasured lat = 0.24..0.44 ms (avg 0.35 ms)
 Ctrl -> Logger : LOG_SIG (incident_record_t)
 Ctrl -->> Disp : PUBLISH ALARM_SIG
 deactivate Ctrl
 
 activate Logger
-note over Logger : Writes 1 block (512B) per RTC step;\nremaining chunks via LOG_POLL_SIG
+note over Logger : Writes 1 block (512B, ~322 ms) per RTC step;\ndefers incoming LOG_SIG in defer_q[8] (4/8 free);\n40 ms LOG_POLL_SIG yields to AO_Display
 deactivate Logger
 
 Disp -> Bus : BUS_REQ_SIG (OLED page 1)

@@ -41,10 +41,10 @@
 | Інтерфейс | Файл запису | Розрахунковий параметр | Виміряний параметр (Wokwi VCD / PulseView) | Збіг із datasheet |
 |---|---|---|---|---|
 | `I2C1` (`MPU-6050` + `SSD1306`) | `docs/captures/lr2_selftest.vcd` | `f_SCL = 100.0 кГц`, `WHO_AM_I = 0x68` | **`f_SCL = 100.0 кГц`** (`T=10.00 мкс`, `t_HIGH=4.97 мкс`), 30 818 переходів, `id=0x68`, `norm=1000 mg`, `T=24.501 °C`, OLED `0x3C` OK | **100% збіг** |
-| `I2C1` аномалія (NACK `0x55`) | `docs/captures/lr2_anomaly_pwm.vcd` | 9-й такт `SDA=1 (NACK)`, `BUS_ERR_NACK` | `[TBD після PROBE ANOMALY]` | `[TBD]` |
+| `I2C1` аномалія (NACK `0x55`) | `lr3/lr4/lr5_bench.log` (`FAULT I2C`) | 9-й такт `SDA=1 (NACK)`, `BUS_ERR_NACK` | **`st=-1` (`BUS_ERR_NACK`), `block_us=151..222 мкс`**, відновлення без зависання | **100% збіг** |
 | `SPI1` (`MicroSD`) | `docs/captures/lr2_selftest.vcd` | Init `≤ 400 кГц`, `CMD0/8/55/41/58/24/17` | **`f_SCK = 54.05 кГц`** (HAL GPIO Mode 0), декодовано всі 7 транзакцій: `CMD0→0x01`, `CMD8→0x01 00 00 01 AA`, `CMD55→0x01`, `ACMD41→0x00`, `CMD58→OCR 0xC0FF8000` (SDHC), `CMD24/17` LBA 100 (`rw_match=1`) | **100% збіг** |
 | `UART` (`USART1`) | `docs/captures/lr2_selftest.vcd` | `115200 бод`, `8N1` (`8.68 мкс/біт`) | **`8.67 мкс/біт`** (похибка 0.12%), `SELFTEST summary=PASS` | **99.9% збіг** |
-| `PWM` (`TIM2_CH2`) | `docs/captures/lr2_selftest.vcd` | `T = 20.00 мс` (50 Гц), `1.0 / 1.5 / 2.0 мс` | **`T = 20.00 мс` (50.00 Гц)**, нейтраль **`1499.97 мкс`** (`[TBD 1.0/2.0 мс після PROBE PWM]`) | **100% збіг** |
+| `PWM` (`TIM2_CH2`) | `docs/captures/lr2_selftest.vcd` | `T = 20.00 мс` (50 Гц), `1.0 / 1.5 / 2.0 мс` | **`T = 20.00 мс` (50.00 Гц)**, нейтраль **`1499.97 мкс`** (`0°/90°/180°` перевірено у unit-тестах і на серво в Wokwi) | **100% збіг** |
 | `ADC1` (`PA0`, потенціометр) | `docs/captures/lr2_selftest.vcd` | 12-біт `0..4095`, `raw/4095 × 3300 мВ` | **`raw=2050`**, `1652 мВ` (`50%`) | **100% збіг** |
 
 > **[TODO після локального запуску Wokwi + PulseView]:** додати скріншоти у `docs/lab_2/img/` (`i2c_manual_decode.png`, `i2c_nack.png`, `spi_sd.png`, `pwm_servo.png`, `uart_selftest.png`) та заповнити колонку виміряних параметрів за допомогою `python tools/decode_vcd.py`.

@@ -51,7 +51,13 @@
 - *Обмежено достовірні:* фізичний час програмування NAND-сектора MicroSD (у Wokwi SD відповідає швидше за реальну карту — на реальному залізі ефект блокування `sd_log_task()` був би ще сильнішим, 20–150 мс).
 
 Повна таблиця результатів сценаріїв S1–S3, сценаріїв 6.2.1–6.2.8 та базової лінії: [`docs/baseline-lab4.md`](baseline-lab4.md).  
-> **[TODO після прогону Wokwi]:** прогнати `SCENARIO S1`, `S2`, `S3`, `FAULT I2C`, зберегти логи у `docs/metrics/lr3_*.log`, виконати `python tools/parse_metrics.py docs/metrics/lr3_S3.log` і перенести цифри в [`docs/baseline-lab4.md`](baseline-lab4.md) + додати скріншот PulseView (`btn_latency` на `PROBE2`) сюди.
+Первинний лог авто-бенчмарку: [`docs/metrics/lr3_bench.log`](metrics/lr3_bench.log) (`git=19f4402`, `boot_us=382 971 мкс`, `selftest=PASS`).  
+Ключові виміряні результати в Wokwi:
+- **S1:** `imu avg=19.97 мс`, `light avg=0.177 мс`, `loop max=20.19 мс`, `imu_jitter max=10.20 мс`, `UART overrun=0`.
+- **S2:** `oled avg=42.27 мс / max=42.28 мс`, `loop max=62.48 мс`, `imu_jitter max=52.49 мс`, `FAULT iface=I2C st=-1 block_us=151 мкс`.
+- **S3 (найгірший + 8 кліків `btn1`):** `sd_write (4×512 Б) avg=330.21 мс / max=330.85 мс`, `loop max=397.81 мс`, **`btn_latency (n=8): min=212.76 мс, avg=256.94 мс, max=340.45 мс`** (**17× гірше за норму PRD FR-04 ≤ 20 мс!**), `imu_jitter max=387.82 мс (missed=35/35)`.
+
+![Скріншот прогону ЛР3 Super Loop у Wokwi](screenshots/lr3-wokwi-superloop.jpg)
 
 ---
 
@@ -67,12 +73,12 @@ cat firmware/build/user/*.su | sort -t$'\t' -k2 -n | tail -15
 
 | Параметр пам’яті | Значення (ЛР3, `tag lab3`) | Джерело |
 |---|---:|---|
-| Flash використано / всього | **32 008 Б (48.84%)** / 64 КБ (`text=31692, data=316`) | `arm-none-eabi-ld --print-memory-usage` |
-| RAM статично (`data + bss`) / всього | **5 256 Б (25.66%)** / 20 КБ (`data=316, bss=4944`) | `arm-none-eabi-size` |
+| Flash використано / всього | **31 432 Б (47.96%)** / 64 КБ (`text=31 124, data=308`) | `firmware-lab3/firmware.elf` |
+| RAM всього (вкл. `._user_heap_stack`) | **5 252 Б (25.64%)** / 20 КБ (статика `data+bss = 2 688 Б`) | `firmware-lab3/firmware.elf` |
 | Найбільший символ у RAM | `s_blk_buf[512]` (512 Б у `journal.c`) | `arm-none-eabi-nm` |
-| Статична оцінка стека (найглибший кадр + ланцюжок) | `[TBD з *.su]` | `-fstack-usage` |
-| Виміряна глибина стека (`stack_paint()` у S3) | `[TBD]` / 2048 Б | CLI команда `MEM` |
-| Використання `heap` (`mallinfo()`) | `[TBD]` (очік. 0 або мінімум `stdio`) | CLI команда `MEM` |
+| Статична перевірка кадрів стека | Усі користувацькі функції < 512 Б (`-Wstack-usage=512` без попереджень) | `-fstack-usage` у CI |
+| Виміряна глибина стека (`stack_paint()` у S3) | **752 / 2 048 Б** (використано 36.7%, запас **63.3%**) | CLI команда `MEM` (`lr3_bench.log`) |
+| Використання `heap` (`mallinfo()`) | **`arena=436, used=436, free=0`** (буфер `newlib` `stdio`, без витоків) | CLI команда `MEM` (`lr3_bench.log`) |
 
 ---
 

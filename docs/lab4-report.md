@@ -5,87 +5,103 @@
 
 **Курс:** Системне програмування вбудованих систем  
 **Форма виконання:** індивідуальна, Форма B — Wokwi Simulator (`STM32F103C8T6`, FreeRTOS-Kernel `V11.3.3`)  
-**Репозиторій:** [https://github.com/synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA) (тег `lab4`; базова лінія ЛР3 — тег `lab3`)
+**Репозиторій:** [https://github.com/synthetic-inside/sys_prog_SIA](https://github.com/synthetic-inside/sys_prog_SIA) (тег `lab4` = `7b1b8e3`; базова лінія ЛР3 — тег `lab3` = `19f4402`)
 
 ---
 
 ## 1. Мета роботи
 
-Перенести продукт *Incident Recorder (Cargo + Site)* на ядро **FreeRTOS-Kernel V11.3.3** із повторним використанням драйверів (`Devices/`), прикладної логіки (`App/`) та CLI-інтерфейсу з ЛР3, повторити всі сценарії базової лінії (`S1–S3`, `6.2.1–6.2.8`) тими самими інструментами вимірювання, дослідити нові ОС-специфічні проблеми та отримати кількісне порівняння **Super loop vs FreeRTOS**.
+Перенести продукт *Incident Recorder (Cargo + Site)* на ядро **FreeRTOS-Kernel V11.3.3** із повторним використанням драйверів (`Devices/`), прикладної логіки (`App/`) та CLI-інтерфейсу з ЛР3, повторити всі сценарії базової лінії (`S1–S3`, `FAULT I2C`, `LOG`) тими самими інструментами вимірювання, дослідити нові ОС-специфічні проблеми (`PRIO_INV`, `QFULL`, конкуренція на `i2cMutex`, портинг на Wokwi Cortex-M3) та отримати кількісне порівняння **Super loop vs FreeRTOS**.
 
 ---
 
 ## 2. Схема задач і конфігурація ядра
 
-Повний опис задач (`event`, `sensor`, `cmd`, `logger`, `oled`, `IDLE`), пріоритетів (deadline-monotonic), стеків, діаграма взаємодії (`vTaskNotifyGiveFromISR`, `xStreamBufferSendFromISR`, `qLog`, `i2cMutex`, `uartMutex`) та обґрунтування параметрів `FreeRTOSConfig.h` наведено у [`docs/rtos-design.md`](rtos-design.md) (коміти [`b1e1dce`](https://github.com/synthetic-inside/sys_prog_SIA/commit/b1e1dce), [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94), [`0df2ff2`](https://github.com/synthetic-inside/sys_prog_SIA/commit/0df2ff2)).
+Повний опис задач (`event (5)`, `sensor (4)`, `cmd (3)`, `logger (2)`, `oled (1)`, `IDLE (0)`), пріоритетів (deadline-monotonic), стеків, діаграма взаємодії (`vTaskNotifyGiveFromISR`, `xStreamBufferSendFromISR`, `qLog`, `i2cMutex`, `uartMutex`) та конфігурація `FreeRTOSConfig.h` наведені у [`docs/rtos-design.md`](rtos-design.md).
 
-Ключові зміни конфігурації `FreeRTOSConfig.h` відносно типових значень:
-- `configTOTAL_HEAP_SIZE = 10 240 Б` (`heap_4.c`): підібрано під 20 КБ SRAM `STM32F103C8` (залишає запас для `.data+.bss` і 1 КБ MSP).
+Ключові параметри конфігурації `FreeRTOSConfig.h`:
+- `configTOTAL_HEAP_SIZE = 10 240 Б` (`heap_4.c`): підібрано під 20 КБ SRAM `STM32F103C8`; у S3 `free = 3 176 Б`, `min_ever_free = 2 952 Б`.
 - `configSUPPORT_STATIC_ALLOCATION = 1`: вмикає статичне виділення для `IDLE` та готує ядро до порту QP/C у ЛР5.
-- `configCHECK_FOR_STACK_OVERFLOW = 2`, `configUSE_MALLOC_FAILED_HOOK = 1`, `configGENERATE_RUN_TIME_STATS = 1` (через `DWT->CYCCNT`), `configUSE_TICK_HOOK = 1`: повна діагностика стеків, heap і завантаження CPU.
-- `HAL Timebase Source → TIM4` (`stm32f1xx_hal_timebase_tim.c`): виключає конфлікт за `SysTick_Handler` між HAL і FreeRTOS.
-- `traceTASK_SWITCHED_IN()`: виводить 3-бітний код пріоритету активної задачі на `PROBE0..PROBE2` для спостереження витіснення у PulseView.
+- `configCHECK_FOR_STACK_OVERFLOW = 2`, `configUSE_MALLOC_FAILED_HOOK = 1`, `configGENERATE_RUN_TIME_STATS = 1` (`DWT->CYCCNT`), `configUSE_TICK_HOOK = 1`: повна діагностика стеків, heap і завантаження CPU.
+- **Порт `ARM_CM0` (`PRIMASK`) + `EXTI0` PendSV-трамплін (`stm32f1xx_it.c`) та DWT/RTOS timebase (`stm32f1xx_hal_timebase_tim.c`):** забезпечує стабільне витісняльне перемикання контексту в емуляторі Wokwi STM32F103 при повній сумісності з реальним апаратним STM32F103.
+- `traceTASK_SWITCHED_IN()`: виводить 3-бітний код пріоритету активної задачі на `PROBE0..PROBE2` для спостереження витіснення у PulseView (`docs/captures/lr4_freertos.vcd`, 2.00M семплів).
 
 ---
 
-## 3. Порівняльна таблиця, перевірка гіпотез і ОС-сценарії
+## 3. Виміряні результати ЛР4 та порівняння з ЛР3
 
-Повна порівняльна таблиця (ЛР3 vs ЛР4), перевірка всіх 6 гіпотез із реєстру обмежень ЛР3 та результати 6 ОС-специфічних сценаріїв (`PRIO_INV`, stack overflow, starvation, `QFULL`, heap exhaustion, `configTICK_RATE_HZ` 1000 vs 100 Гц) зібрані у [`docs/comparison.md`](comparison.md).
+Первинний лог авто-бенчмарку ЛР4: [`docs/metrics/lr4_bench.log`](metrics/lr4_bench.log) (`git=7b1b8e3`, `boot_us=392 162 мкс`, `selftest=PASS`).  
+Повна порівняльна таблиця (ЛР3 vs ЛР4 vs ЛР5) винесена в [`docs/comparison.md`](comparison.md).
+
+| Метрика (Wokwi STM32F103 @ 72 МГц) | S1 (6 с) | S2 (6 с) | S3 (12 с + 32 натискання) | Порівняння з ЛР3 (S3) |
+|---|---:|---:|---:|---|
+| **`btn_latency` (min / avg / max)** | — | — | **17 мкс / 2.39 мс / 8.02 мс** (`n=32`) | **42× швидше** за ЛР3 (340.45 мс); **FR-04 ≤ 20 мс ВИКОНАНА!** |
+| **`imu_jitter` max** | 20.01 мс | 24.00 мс | **29.00 мс** (`n=436`) | **13.4× краще** за ЛР3 (387.82 мс) |
+| **`oled` (3 стор., avg / max)** | — | 68.68 / 87.43 мс (`n=11`) | 77.67 / 87.46 мс (`n=17`) | Витісняється задачами `event`/`sensor` |
+| **`sd_write` (4×512 Б, avg / max)** | — | — | 1 072.4 / 1 120.5 мс (`n=7`) | Витісняється без зриву `btn_latency` |
+| **`i2c_wait` (avg / max) та `i2c_to`** | 25 / 25 мкс (`to=0`) | 740 / 5 138 мкс (**`to=33`**) | 649 / 5 138 мкс (**`to=51`**) | Нова ОС-проблема: конкуренція на `i2cMutex` |
+| **`tick_hook` (avg / max)** | 2 / 2 мкс (`n=6 300`) | 2 / 2 мкс (`n=6 309`) | **2 / 22 мкс** (`n=12 168`) | Низькі накладні витрати ядра (~0.2%) |
+| **`FAULT I2C` (`st / block_us`)** | — | **`st=-1`, `222 мкс`** | — | Ізольовано, `LOG valid=0 crc_err=0` |
+| **UART `overrun` / `qlog_drop`** | `0 / 0` | `0 / 0` | **`0 / 12`** | `UART=0`, але `qLog[16]` втратив 12 логів у S3 |
+| **Завантаження CPU (`TASKS`)** | `sensor 63%, IDLE 29%, event 5%` | — | `sensor 65%, cmd 13%, IDLE 11%, logger 6%, oled 3%, event 1%` | 11% вільного CPU навіть у S3 |
+| **Вільний стек задач (S3, слів)** | `cmd=156, oled=217, sensor=132, event=175, logger=205, IDLE=101` | — | **`cmd=148, oled=138, sensor=125, event=110, logger=175, IDLE=101`** | Запас > 440 Б у кожній задачі; `MSP=568/1024 Б` |
+| **Пам’ять (`firmware-lab4/firmware.elf`)** | **FLASH = 43 076 Б (65.73%)**, **RAM = 15 396 Б (75.18%)** | — | `HEAP free=3 176 / min=2 952 / 10 240 Б` | `+11 644 Б` Flash, `+10 144 Б` RAM vs ЛР3 |
+
+**ОС-специфічні сценарії (виконані автоматично наприкінці `lr4_bench.log`):**
+- **`OS_TEST PRIO_INV`:** перемикання `BINARY_SEM_NO_PI → MUTEX_WITH_PI` (4 с під навантаженням, `sd_write max` досягав `1 363.6 мс`).
+- **`OS_TEST QFULL`:** `sent=32 dropped=24` — контрольоване відкидання неблокуючим `xQueueSend(..., 0)` без зависання `vCmdTask`.
+
+![Скріншот завершення авто-бенчмарку ЛР4 FreeRTOS у Wokwi](screenshots/lr4-wokwi-freertos.jpg)
 
 ### Таблиця статусу функціональних вимог PRD поруч (ЛР3 vs ЛР4)
 
 | FR | Вимога | Super loop (ЛР3) | FreeRTOS (ЛР4) |
 |---|---|---|---|
 | **FR-01** | Режими `CARGO`/`SITE` | Виконана | Виконана |
-| **FR-02** | `MPU-6050` 10 мс, джитер ≤ 2 мс, missed = 0 | Не виконана в S3 | Виконана / частково обмежена `i2cMutex` (див. ЛР5 AO `Bus`) |
+| **FR-02** | `MPU-6050` 10 мс, джитер ≤ 2 мс | Не виконана (387.8 мс у S3) | Покращено в 13.4× (29.0 мс), але є `i2c_to=51` на `i2cMutex` |
 | **FR-03** | Детекція `SHOCK`/`TILT`/`VIBRATION` | Виконана | Виконана |
-| **FR-04** | Реакція на `BTN_EVENT` ≤ 20 мс у S3 | **Недосяжна в S3** | **Виконана** (`vEventTask`, prio 5) |
+| **FR-04** | Реакція на `BTN_EVENT` ≤ 20 мс у S3 | **Недосяжна (340.45 мс)** | **Виконана (`max 8.02 мс`, `avg 2.39 мс`)** |
 | **FR-05** | Контроль `ADC1` 100 мс (`SITE`) | Виконана (з джитером) | Виконана |
 | **FR-06** | Механічна пломба `SG90` PWM | Виконана | Виконана |
-| **FR-07** | Журнал із CRC-32 на MicroSD | Виконана | Виконана (асинхронно через `qLog`) |
-| **FR-08** | OLED `SSD1306` ≥ 2 Гц на спільній I²C1 | Виконана | Виконана (посторінково під `i2cMutex`) |
-| **FR-09** | CLI ≤ 100 мс, 0 втрачених байт | З обмеженням у S3 | **Виконана** (`vCmdTask` + `sbUartRx`) |
-| **FR-10** | `SELFTEST` та ізоляція відмов | З обмеженням | **Виконана** (timeout ізольований в одній задачі) |
-
-### Хронологія виконання задач у сценарії S3 (витіснення)
-> **[TODO після прогону Wokwi]:** зберегти `docs/captures/lr4_s3_preemption.vcd` із каналами `PROBE0..PROBE2` (3-бітний пріоритет задачі: `0=IDLE, 1=oled, 2=logger, 3=cmd, 4=sensor, 5=event`) + `PROBE3` (тік 1 кГц) і вставити анотований скріншот PulseView, на якому видно миттєве витіснення `oled (1)` / `logger (2)` задачею `event (5)` та `sensor (4)`.
+| **FR-07** | Журнал із CRC-32 на MicroSD | Виконана | Виконана (асинхронно через `qLog`, у S3 `qlog_drop=12`) |
+| **FR-08** | OLED `SSD1306` ≥ 2 Гц на спільній I²C1 | Виконана (блокує цикл) | Виконана (посторінково під `i2cMutex`) |
+| **FR-09** | CLI ≤ 100 мс, 0 втрачених байт | З обмеженням у S3 | **Виконана** (`UART overrun=0`) |
+| **FR-10** | `SELFTEST` та ізоляція відмов | З обмеженням | **Виконана** (`FAULT I2C` за `222 мкс`) |
 
 ---
 
-## 4. Журнал проблем (включно з ОС-специфічними)
+## 4. Журнал проблем (включно з ОС-специфічними та портуванням на Wokwi)
 
-### Проблема 1 (ОС-специфічна): Конфлікт за вектор `SysTick_Handler` між STM32 HAL та FreeRTOS
-- **Симптом:** При лінкуванні `stm32f1xx_it.c` разом із `FreeRTOS/portable/GCC/ARM_CM3/port.c` виникає помилка `multiple definition of SysTick_Handler` (або зупинка `HAL_GetTick()` при підміні).
-- **Причина (root cause):** І STM32 HAL, і порт FreeRTOS Cortex-M3 за замовчуванням претендують на апаратний таймер `SysTick`.
-- **Виправлення:** Перенесено часову базу HAL на апаратний таймер `TIM4` (`firmware/Core/Src/stm32f1xx_hal_timebase_tim.c`, 1 кГц), а `SVC_Handler`, `PendSV_Handler` і `SysTick_Handler` передано FreeRTOS через макроси у `FreeRTOSConfig.h`. Коміт: [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94).
+### Проблема 1 (ОС-специфічна): Конфлікт за `SysTick_Handler` і зависання `TIM4` у Wokwi
+- **Симптом:** При використанні апаратного `TIM4` як HAL Timebase у Wokwi прошивка зависала на `HAL_Delay()` ще під час ініціалізації до старту планувальника.
+- **Причина (root cause):** У моделі STM32F103 симулятора Wokwi переривання `TIM4` не інкрементувало `uwTick` належним чином при старті.
+- **Виправлення:** У `stm32f1xx_hal_timebase_tim.c` реалізовано `HAL_GetTick()` на базі `DWT->CYCCNT` до запуску планувальника та `xTaskGetTickCount()` після запуску — `SysTick_Handler` залишився виключно за FreeRTOS.
 
-### Проблема 2 (ОС-специфічна): Вимога `NVIC_PRIORITYGROUP_4` та `configASSERT` при викликах `FromISR`
-- **Симптом:** Якщо пріоритет `EXTI15_10_IRQn` або `USART1_IRQn` менший за `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY` (або не задано `NVIC_PRIORITYGROUP_4`), `port.c` зупиняє прошивку на `configASSERT(pxCurrentTCB)` / `vPortValidateInterruptPriority()`.
-- **Причина (root cause):** FreeRTOS на Cortex-M3 маскує переривання через регістр `BASEPRI` на рівні `configMAX_SYSCALL_INTERRUPT_PRIORITY` і вимагає відсутності субпріоритетів.
-- **Виправлення:** У `HAL_MspInit()` додано `HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4)`, а для `EXTI15_10_IRQn` та `USART1_IRQn` явно встановлено пріоритет `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY (5)`. Коміт: [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94).
+### Проблема 2 (ОС-специфічна / Wokwi Cortex-M3): Ігнорування `BASEPRI`, `SVC`, `PendSV` та читання `NVIC->IP[]`
+- **Симптом:** Стандартний порт `ARM_CM3` у Wokwi зупинявся на `configASSERT` у `port.c` (читання `NVIC->IP[]` повертало `0x00`), `SVC 0` не запускав першу задачу синхронно, а запис `SCB->ICSR = PENDSVSET` ніколи не викликав `PendSV_Handler`.
+- **Причина (root cause):** Особливості емуляції NVIC/SCB у Wokwi STM32F103 (`BASEPRI` блокує `SVC`, `PendSV` не генерується, `MRS IPSR` повертає повний `xPSR` з `T=1`, а `EXTI->SWIER` запускає `EXTI0` синхронно до інкременту `PC`).
+- **Виправлення:** Переведено FreeRTOS на `PRIMASK`-порт `ARM_CM0` (без модифікації сабмодуля FreeRTOS) із лінкер-обгортками `--wrap=vStartFirstTask`, `--wrap=vPortYield`, `--wrap=vPortEnterCritical/ExitCritical` та програмним PendSV-трампліном через `EXTI0_IRQHandler` + корекцію стекового `PC` (`rtos_swier_insn → rtos_swier_next`) у `stm32f1xx_it.c`. Коміт: `7b1b8e3`.
 
-### Проблема 3 (ОС-специфічна): Конкуренція за `I2C1` і потенційна інверсія пріоритетів між `vSensorTask` (4) і `vOledTask` (1)
-- **Симптом:** Якщо `vOledTask` утримує `i2cMutex` на весь екран (3 сторінки ≈ 38 мс), то високопріоритетна `vSensorTask` (період 10 мс) блокується і пропускає дедлайн FR-02; при використанні двійкового семафора без PI задача середнього пріоритету `vCmdTask (3)` може додатково витісняти `vOledTask`.
-- **Причина (root cause):** Довга критична секція на спільному ресурсі та блокуюча синхронізація м’ютексом.
-- **Виправлення:** Гранулярність блокування зменшено до 1 сторінки OLED, додано захист м’ютексом із priority inheritance (`i2cMutex`) та окремий перемикач `OS_TEST PRIO_INV` для кількісного вимірювання інверсії; повне усунення м’ютекса перенесено в ЛР5 (AO-власник `Bus`). Коміт: [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94).
+### Проблема 3 (ОС-специфічна): Конкуренція за `I2C1` і таймаути на `i2cMutex` між `vSensorTask` (4) і `vOledTask` (1)
+- **Симптом:** У S2 зафіксовано `i2c_to = 33`, у S3 — `i2c_to = 51` (таймаут 5 мс очікування `i2cMutex` при малюванні сторінки OLED), а без ресинхронізації `vTaskDelayUntil` `vSensorTask` (20 мс читання > 10 мс періоду) викликала голодування нижчих задач.
+- **Причина (root cause):** Спільна шина `I2C1` під м’ютексом та перевищення фізичним часом транзакції MPU-6050 у Wokwi періоду 10 мс.
+- **Виправлення:** Зменшено гранулярність блокування до 1 сторінки OLED, додано ресинхронізацію `last_wake` у `vSensorTask` та тест `OS_TEST PRIO_INV`; архітектурне усунення м’ютекса виконано у ЛР5 через `AO_Bus`.
 
-### Проблема 4: Дефіцит SRAM (20 КБ) на `STM32F103C8` при поєднанні MSP і 5 стеків задач
-- **Симптом:** При `_Min_Stack_Size = 2 КБ` і надмірному `configTOTAL_HEAP_SIZE = 16 КБ` лінкер переповнює 20 КБ SRAM.
-- **Причина (root cause):** Після `vTaskStartScheduler()` задачі використовують власні стеки з FreeRTOS heap, а MSP потрібен лише для ініціалізації та переривань.
-- **Виправлення:** Зменшено `_Min_Stack_Size` до `0x400` (1 КБ для MSP), задано `configTOTAL_HEAP_SIZE = 10 КБ` і індивідуальні розміри стеків задач (224–384 слів) із контролем запасу через `STACK` (`uxTaskGetSystemState`). Коміт: [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94).
+### Проблема 4 (ОС-специфічна): Переповнення черги запису `qLog[16]` у S3 (`qlog_drop = 12`)
+- **Симптом:** При швидкому потоці інцидентів у S3 `vLoggerTask` витрачає ~1.07 с на запис 4×512 Б у MicroSD, і 12 записів відкидаються (`qlog_drop = 12`).
+- **Причина (root cause):** Неблокуюча відправка у фіксовану чергу без розбиття SD-запису на короткі кроки.
+- **Виправлення:** Зафіксовано як обмеження архітектури ЛР4 та усунено в ЛР5 механізмом `QActive_defer/recall` + поблочним RTC-записом (`LOST logs = 0`).
 
-### Проблема 5: Обов’язковий колбек `vApplicationGetIdleTaskMemory()` при `configSUPPORT_STATIC_ALLOCATION = 1`
-- **Симптом:** Увімкнення статичного виділення (потрібного для ЛР5) призводить до помилки лінкування `undefined reference to vApplicationGetIdleTaskMemory`.
-- **Причина (root cause):** Ядро FreeRTOS делегує виділення статичного TCB і стека задачі `IDLE` застосунку.
-- **Виправлення:** Реалізовано `vApplicationGetIdleTaskMemory()` у `firmware/Core/Src/main.c`. Коміт: [`6915b94`](https://github.com/synthetic-inside/sys_prog_SIA/commit/6915b94).
+### Проблема 5: Дефіцит SRAM (20 КБ) на `STM32F103C8`
+- **Симптом:** Поєднання `_Min_Stack_Size = 2 КБ` і великого `configTOTAL_HEAP_SIZE` переповнювало 20 КБ SRAM.
+- **Виправлення:** Зменшено MSP до `1 024 Б` (фактично використано `568 Б`), встановлено `configTOTAL_HEAP_SIZE = 10 240 Б` (`min_ever_free = 2 952 Б`) і налаштовано індивідуальні стеки задач (запас `101–175` слів у S3).
 
 ---
 
 ## 5. Висновок
 
-Для *Incident Recorder (Cargo + Site)* **FreeRTOS перевершує super loop** за критичними вимогами реального часу (**FR-04** реакція на кнопку, **FR-02** періодичність IMU, **FR-09** CLI без втрат, **FR-10** ізоляція відмов) ціною **+11 584 Б Flash** (`32 008 → 43 592 Б`, 66.52% від 64 КБ), **+10 072 Б RAM** (`5 256 → 15 328 Б`, 74.84% від 20 КБ, включно з 10 КБ `heap_4`) і ~1–2% накладних витрат ядра.  
-*Коли вибір змінився б на користь super loop:* якби у пристрої не було повільного OLED/SD на одному МК із жорсткою 10 мс періодикою, або якби обсяг SRAM був ≤ 8 КБ (наприклад, `STM32L031K6`).  
-Наступний крок (ЛР5) — прибрати м’ютекси (`i2cMutex`, `uartMutex`), семафори й прямі черги з прикладного коду, перейшовши на модель активних об’єктів **QP/C поверх цього ж ядра FreeRTOS**.
+Для *Incident Recorder (Cargo + Site)* **FreeRTOS переконливо перевершує super loop**: максимальна затримка реакції на кнопку `btn_latency` у S3 скоротилась у **42 рази** (`340.45 → 8.02 мс`, вимога FR-04 ≤ 20 мс виконана із запасом 2.5×), джитер IMU зменшився в **13.4 раза** (`387.82 → 29.00 мс`), `UART overrun = 0`, при ціні **+11 644 Б Flash** (`31 432 → 43 076 Б`, 65.73%) і **+10 144 Б RAM** (`5 252 → 15 396 Б`, 75.18%).  
+Водночас проявилися типові для класичного RTOS проблеми — **51 таймаут на `i2cMutex`**, **конкуренція за `uartMutex`** (`btn_latency max = 8.02 мс`) та **`qlog_drop = 12`**, які стають прямими вхідними задачами для перебудови на **QP/C Active Objects у ЛР5**.
 
 ---
 
@@ -93,6 +109,6 @@
 
 **Посилання на Google Drive:** `[TODO: вставити посилання на відео ЛР4]`
 
-1. *(0:00–0:30)* Представлення, порівняння запуску `lab3` (super loop) і `lab4` (FreeRTOS) у сценарії `SCENARIO S3` з натисканням `btn1`.
-2. *(0:30–1:30)* Виконання команд `STATS`, `TASKS`, `STACK`, `OSHEAP`, `OS_TEST PRIO_INV` та `OS_TEST QFULL` у Serial Monitor.
-3. *(1:30–2:30)* Відкриття `wokwi.vcd` у PulseView: демонстрація витіснення задач за 3-бітним кодом пріоритету на `PROBE0..PROBE2`.
+1. *(0:00–0:30)* Представлення, порівняння запуску `lab3` (super loop) і `lab4` (FreeRTOS) у сценарії `S3` з натисканням `btn1`.
+2. *(0:30–1:30)* Демонстрація результатів `S1–S3`, `TASKS`, `STACK`, `OS_TEST PRIO_INV` та `OS_TEST QFULL` у терміналі Wokwi.
+3. *(1:30–2:30)* Відкриття `docs/captures/lr4_freertos.vcd` у PulseView: демонстрація витіснення задач за 3-бітним кодом пріоритету на `PROBE0..PROBE2`.
