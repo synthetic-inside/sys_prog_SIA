@@ -196,26 +196,31 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
 /* ---- Hardware ISRs: ONLY FromISR QP API ---- */
 static uint32_t s_btn_last_ms = 0U;
 
+void bsp_btn_dispatch_from_isr(uint32_t press_cyc)
+{
+  uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
+  if ((now_ms - s_btn_last_ms) < 100U)
+  {
+    return; /* 100 ms contact-bounce & release-edge filter */
+  }
+  s_btn_last_ms = now_ms;
+
+  BaseType_t woken = pdFALSE;
+  CmdEvt *ce = (CmdEvt *)0;
+  Q_NEW_X_FROM_ISR(ce, CmdEvt, 4U, BUTTON_SIG);
+  if (ce != (CmdEvt *)0)
+  {
+    ce->arg0 = press_cyc;
+    (void)QACTIVE_POST_X_FROM_ISR(AO_Controller, &ce->super, 1U, &woken, (void *)0);
+  }
+  portYIELD_FROM_ISR(woken);
+}
+
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
   if (GPIO_Pin == BTN_EVENT_Pin)
   {
-    uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
-    if ((now_ms - s_btn_last_ms) < 50U)
-    {
-      return; /* 50 ms contact-bounce filter in ISR */
-    }
-    s_btn_last_ms = now_ms;
-
-    BaseType_t woken = pdFALSE;
-    CmdEvt *ce = (CmdEvt *)0;
-    Q_NEW_X_FROM_ISR(ce, CmdEvt, 4U, BUTTON_SIG);
-    if (ce != (CmdEvt *)0)
-    {
-      ce->arg0 = perf_now();
-      (void)QACTIVE_POST_X_FROM_ISR(AO_Controller, &ce->super, 1U, &woken, (void *)0);
-    }
-    portYIELD_FROM_ISR(woken);
+    bsp_btn_dispatch_from_isr(perf_now());
   }
 }
 

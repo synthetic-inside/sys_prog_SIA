@@ -1,14 +1,19 @@
+#include <stdio.h>
 #include "main.h"
 #include "stm32f1xx_it.h"
+#include "perf.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
 extern void app_uart_rx_isr(uint8_t byte);
+extern void bsp_btn_dispatch_from_isr(uint32_t press_cyc);
 
 volatile uint32_t g_pendsv_pending = 0U;
 volatile uint32_t g_sched_started  = 0U;
 volatile uint32_t g_crit_depth     = 0U;
 volatile uint32_t g_deferred_ticks = 0U;
+volatile uint32_t g_deferred_btn   = 0U;
+volatile uint32_t g_deferred_btn_c = 0U;
 volatile uint32_t g_use_psp        = 0U;
 volatile uint32_t g_systick_lr     = 0xFFFFFFF9UL;
 volatile uint32_t g_dbg_yields     = 0U;
@@ -17,10 +22,20 @@ volatile uint32_t g_dbg_switches   = 0U;
 volatile uint32_t g_dbg_def_ticks  = 0U;
 
 void NMI_Handler(void)      { while (1) {} }
-void HardFault_Handler(void){ while (1) {} }
-void MemManage_Handler(void){ while (1) {} }
-void BusFault_Handler(void) { while (1) {} }
-void UsageFault_Handler(void){ while (1) {} }
+void HardFault_Handler(void)
+{
+  SysTick->CTRL = 0U;
+  __disable_irq();
+  uint32_t psp = __get_PSP();
+  const volatile uint32_t *f = (const volatile uint32_t *)psp;
+  printf("FATAL HardFault psp=0x%08lX pc=0x%08lX lr=0x%08lX cd=%lu dt=%lu\r\n",
+         (unsigned long)psp, (unsigned long)f[6], (unsigned long)f[5],
+         (unsigned long)g_crit_depth, (unsigned long)g_dbg_def_ticks);
+  while (1) {}
+}
+void MemManage_Handler(void){ HardFault_Handler(); }
+void BusFault_Handler(void) { HardFault_Handler(); }
+void UsageFault_Handler(void){ HardFault_Handler(); }
 void DebugMon_Handler(void) {}
 
 /* Start the first task directly in privileged Thread mode via
@@ -250,6 +265,12 @@ uint32_t rtos_systick_step(uint32_t exc_return)
   }
 
   uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
+  if (g_deferred_btn != 0U)
+  {
+    uint32_t cyc = g_deferred_btn_c;
+    g_deferred_btn = 0U;
+    bsp_btn_dispatch_from_isr(cyc);
+  }
   uint32_t ticks = 1U + g_deferred_ticks;
   g_deferred_ticks = 0U;
   while (ticks > 0U)
@@ -351,10 +372,25 @@ void __attribute__((naked)) EXTI0_IRQHandler(void)
 uint32_t rtos_exti15_10_step(uint32_t exc_return);
 uint32_t rtos_exti15_10_step(uint32_t exc_return)
 {
+  /* Same Wokwi PRIMASK guard as SysTick: never touch QP/FreeRTOS queues while g_crit_depth > 0 */
+  if (g_crit_depth != 0U)
+  {
+    if (__HAL_GPIO_EXTI_GET_IT(BTN_EVENT_Pin) != 0U)
+    {
+      __HAL_GPIO_EXTI_CLEAR_IT(BTN_EVENT_Pin);
+      if (g_deferred_btn == 0U)
+      {
+        g_deferred_btn_c = perf_now();
+        g_deferred_btn   = 1U;
+      }
+    }
+    return 0U;
+  }
+
   HAL_GPIO_EXTI_IRQHandler(BTN_EVENT_Pin);
   uint32_t prev = portSET_INTERRUPT_MASK_FROM_ISR();
   uint32_t need_switch = 0U;
-  if ((exc_return != 0xFFFFFFF1UL) && (g_crit_depth == 0U) && (g_pendsv_pending != 0U))
+  if ((exc_return != 0xFFFFFFF1UL) && (g_pendsv_pending != 0U))
   {
     g_pendsv_pending = 0U;
     need_switch      = 1U;
