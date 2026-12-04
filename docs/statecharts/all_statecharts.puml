@@ -1,7 +1,7 @@
 @startuml all_statecharts
 title State Machines of All 6 Active Objects (Incident Recorder - LR5 QP/C)
 
-package "AO_Controller (Prio 4) - Hierarchical State Machine" {
+package "AO_Controller (Prio 6) - Hierarchical State Machine" {
   [*] --> Controller_unlocked
   state Controller_active {
     Controller_active : CMD_MODE_SIG / incident_set_mode(); reply()
@@ -30,7 +30,7 @@ package "AO_Controller (Prio 4) - Hierarchical State Machine" {
   }
 }
 
-package "AO_Bus (Prio 6) - I2C1 Resource Owner" {
+package "AO_Bus (Prio 5) - I2C1 Resource Owner" {
   [*] --> Bus_serving
   state Bus_serving {
     Bus_serving : BUS_REQ_SIG [ok or streak<3] / hw_i2c_op(); post(replyTo, BUS_DONE_SIG)
@@ -45,7 +45,7 @@ package "AO_Bus (Prio 6) - I2C1 Resource Owner" {
   Bus_fault --> Bus_serving : BUS_RECOVER_SIG
 }
 
-package "AO_Sensor (Prio 5)" {
+package "AO_Sensor (Prio 4)" {
   [*] --> Sensor_idle : armX(tick_te, 10 ms, 10 ms)
   state Sensor_idle
   state Sensor_waiting {
@@ -72,7 +72,7 @@ package "AO_Logger (Prio 2) - SPI1 MicroSD Owner" {
     Logger_idle : CMD_LOG_SCAN_SIG / scan CRC-32; reply()
   }
   state Logger_writing {
-    Logger_writing : entry / write 1 block (512B); armX(poll_te, 2 ms)
+    Logger_writing : entry / write 1 block (512B); armX(poll_te, 40 ms)
     Logger_writing : exit / disarm(poll_te)
     Logger_writing : LOG_SIG / QActive_defer(defer_q, e)
   }
