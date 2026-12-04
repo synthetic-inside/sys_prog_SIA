@@ -64,7 +64,8 @@
       "left": 240,
       "attrs": {
         "color": "red",
-        "label": "EVENT"
+        "label": "EVENT",
+        "bounce": "0"
       }
     },
     {
